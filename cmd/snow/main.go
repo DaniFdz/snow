@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -24,36 +23,7 @@ var version = "dev"
 
 func main() {
 	if err := run(context.Background(), os.Args[1:], os.Stdout, os.Stderr); err != nil {
-		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		os.Exit(1)
-	}
-}
-
-func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
-	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
-		printUsage(stdout)
-		return nil
-	}
-	if args[0] == "-v" || args[0] == "--version" || args[0] == "version" {
-		fmt.Fprintf(stdout, "snow %s\n", version)
-		return nil
-	}
-
-	cmd, rest := args[0], args[1:]
-	switch cmd {
-	case "list":
-		return runList(rest, stdout)
-	case "status":
-		return runStatus(ctx, rest, stdout, stderr)
-	case "forecast":
-		return runForecast(ctx, rest, stdout)
-	case "climatology", "clim":
-		return runClimatology(ctx, rest, stdout)
-	case "compare":
-		return runCompare(ctx, rest, stdout, stderr)
-	default:
-		printUsage(stderr)
-		return fmt.Errorf("unknown command %q", cmd)
 	}
 }
 
@@ -61,7 +31,7 @@ func printUsage(w io.Writer) {
 	fmt.Fprint(w, `snow — ski-station snow status, ensemble forecasts, climatology, and trip comparison
 
 Usage:
-  snow <command> [flags] [resort...]
+  snow [flags] <command> [flags] [resort...]
 
 Commands:
   status        Official live snow report (open/closed/no_report) + recent 7-day snowfall
@@ -69,8 +39,11 @@ Commands:
   climatology   Multi-year ERA5 snow depth baseline for a calendar window (alias: clim)
   compare       Rank resorts by snow, live status, lift-pass price, and driving time (--from)
   list          List resorts configured in resorts.json
+  skill         Print the embedded agent skill as Markdown
 
-Common flags:
+Run snow <command> --help for flags and examples.
+
+Common data flags:
   --country     Filter by ISO country code (comma-separated, e.g. ES,AD)
   --region      Filter by region substring (e.g. Pyrenees, Alps)
   --elevation   Altitude for snowfall queries: base, mid (default), top, or meters
@@ -80,27 +53,7 @@ Common flags:
 `)
 }
 
-type commonFlags struct {
-	country   string
-	region    string
-	elevation string
-	resorts   string
-	noCache   bool
-	asJSON    bool
-}
-
-func registerCommonFlags(fs *flag.FlagSet) *commonFlags {
-	cf := &commonFlags{}
-	fs.StringVar(&cf.country, "country", "", "Filter by country codes (e.g. ES,AD)")
-	fs.StringVar(&cf.region, "region", "", "Filter by region substring (e.g. Pyrenees)")
-	fs.StringVar(&cf.elevation, "elevation", "mid", "Elevation for snowfall: base, mid, top, or meters")
-	fs.StringVar(&cf.resorts, "resorts", "", "Path to custom resorts.json")
-	fs.BoolVar(&cf.noCache, "no-cache", false, "Bypass disk cache")
-	fs.BoolVar(&cf.asJSON, "json", false, "Output JSON")
-	return cf
-}
-
-func loadFilteredResorts(cf *commonFlags, positional []string) ([]resorts.Resort, error) {
+func loadFilteredResorts(cf *options, positional []string) ([]resorts.Resort, error) {
 	all, err := resorts.Load(cf.resorts)
 	if err != nil {
 		return nil, err
@@ -122,13 +75,8 @@ func writeJSON(w io.Writer, v any) error {
 	return enc.Encode(v)
 }
 
-func runList(args []string, stdout io.Writer) error {
-	fs := flag.NewFlagSet("list", flag.ContinueOnError)
-	cf := registerCommonFlags(fs)
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	list, err := loadFilteredResorts(cf, fs.Args())
+func runList(_ context.Context, cf *options, args []string, stdout, _ io.Writer) error {
+	list, err := loadFilteredResorts(cf, args)
 	if err != nil {
 		return err
 	}
@@ -151,18 +99,12 @@ type StatusRow struct {
 	Error  string                    `json:"error,omitempty"`
 }
 
-func runStatus(ctx context.Context, args []string, stdout, stderr io.Writer) error {
-	fs := flag.NewFlagSet("status", flag.ContinueOnError)
-	cf := registerCommonFlags(fs)
-	noRecent := fs.Bool("no-recent", false, "Skip Open-Meteo 7-day snowfall query")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	list, err := loadFilteredResorts(cf, fs.Args())
+func runStatus(ctx context.Context, cf *options, args []string, stdout, stderr io.Writer) error {
+	list, err := loadFilteredResorts(cf, args)
 	if err != nil {
 		return err
 	}
-	if !*noRecent {
+	if !cf.noRecent {
 		if _, err := list[0].ResolveElevation(cf.elevation); err != nil {
 			return err
 		}
@@ -172,7 +114,7 @@ func runStatus(ctx context.Context, args []string, stdout, stderr io.Writer) err
 	for _, r := range list {
 		rep := reports.Fetch(ctx, client, r)
 		row := StatusRow{Resort: r, Report: rep}
-		if !*noRecent {
+		if !cf.noRecent {
 			alt, err := r.ResolveElevation(cf.elevation)
 			if err != nil {
 				row.Error = err.Error()
@@ -232,20 +174,12 @@ type ForecastRow struct {
 	Error    string                      `json:"error,omitempty"`
 }
 
-func runForecast(ctx context.Context, args []string, stdout io.Writer) error {
-	fs := flag.NewFlagSet("forecast", flag.ContinueOnError)
-	cf := registerCommonFlags(fs)
-	days := fs.Int("days", 7, "Number of days ahead (1-16) when --from/--to not given")
-	fromDate := fs.String("from", "", "Window start date (YYYY-MM-DD)")
-	toDate := fs.String("to", "", "Window end date (YYYY-MM-DD)")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	startDate, endDate, includeDet, err := resolveForecastWindow(*fromDate, *toDate, *days, time.Now())
+func runForecast(ctx context.Context, cf *options, args []string, stdout, _ io.Writer) error {
+	startDate, endDate, includeDet, err := resolveForecastWindow(cf.from, cf.to, cf.days, time.Now())
 	if err != nil {
 		return err
 	}
-	list, err := loadFilteredResorts(cf, fs.Args())
+	list, err := loadFilteredResorts(cf, args)
 	if err != nil {
 		return err
 	}
@@ -385,23 +319,16 @@ type ClimatologyRow struct {
 	Error       string                       `json:"error,omitempty"`
 }
 
-func runClimatology(ctx context.Context, args []string, stdout io.Writer) error {
-	fs := flag.NewFlagSet("climatology", flag.ContinueOnError)
-	cf := registerCommonFlags(fs)
-	window := fs.String("window", "", "Calendar window MM-DD..MM-DD (default: next 10 days)")
-	years := fs.String("years", "2015..2025", "Year span YYYY..YYYY")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	startMMDD, endMMDD, err := parseMMDDWindow(*window, time.Now())
+func runClimatology(ctx context.Context, cf *options, args []string, stdout, _ io.Writer) error {
+	startMMDD, endMMDD, err := parseMMDDWindow(cf.window, time.Now())
 	if err != nil {
 		return err
 	}
-	startYear, endYear, err := parseYearSpan(*years)
+	startYear, endYear, err := parseYearSpan(cf.years)
 	if err != nil {
 		return err
 	}
-	list, err := loadFilteredResorts(cf, fs.Args())
+	list, err := loadFilteredResorts(cf, args)
 	if err != nil {
 		return err
 	}
@@ -486,25 +413,15 @@ type CompareRow struct {
 	Error    string                      `json:"error,omitempty"`
 }
 
-func runCompare(ctx context.Context, args []string, stdout, stderr io.Writer) error {
-	fs := flag.NewFlagSet("compare", flag.ContinueOnError)
-	cf := registerCommonFlags(fs)
-	origin := fs.String("from", "", "Origin city or lat,lon (required)")
-	days := fs.Int("days", 7, "Forecast days (1-16)")
-	startFlag := fs.String("start", "", "Forecast start date (YYYY-MM-DD)")
-	endFlag := fs.String("end", "", "Forecast end date (YYYY-MM-DD)")
-	sortBy := fs.String("sort", "snow", "Sort order: snow, drive, open, price")
-	if err := fs.Parse(args); err != nil {
-		return err
-	}
-	if strings.TrimSpace(*origin) == "" {
+func runCompare(ctx context.Context, cf *options, args []string, stdout, stderr io.Writer) error {
+	if strings.TrimSpace(cf.from) == "" {
 		return fmt.Errorf("--from <place|lat,lon> is required")
 	}
-	startDate, endDate, includeDet, err := resolveForecastWindow(*startFlag, *endFlag, *days, time.Now())
+	startDate, endDate, includeDet, err := resolveForecastWindow(cf.start, cf.end, cf.days, time.Now())
 	if err != nil {
 		return err
 	}
-	list, err := loadFilteredResorts(cf, fs.Args())
+	list, err := loadFilteredResorts(cf, args)
 	if err != nil {
 		return err
 	}
@@ -512,7 +429,7 @@ func runCompare(ctx context.Context, args []string, stdout, stderr io.Writer) er
 		return err
 	}
 	client := httpcache.New(cf.noCache)
-	place, err := resorts.ResolveOrigin(ctx, client, *origin)
+	place, err := resorts.ResolveOrigin(ctx, client, cf.from)
 	if err != nil {
 		return err
 	}
@@ -539,7 +456,7 @@ func runCompare(ctx context.Context, args []string, stdout, stderr io.Writer) er
 		rows = append(rows, row)
 	}
 
-	sortCompareRows(rows, *sortBy)
+	sortCompareRows(rows, cf.sortBy)
 
 	if cf.asJSON {
 		return writeJSON(stdout, struct {
