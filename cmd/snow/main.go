@@ -20,6 +20,8 @@ import (
 	"github.com/DaniFdz/snow/internal/resorts"
 )
 
+var version = "dev"
+
 func main() {
 	if err := run(context.Background(), os.Args[1:], os.Stdout, os.Stderr); err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
@@ -30,6 +32,10 @@ func main() {
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
 		printUsage(stdout)
+		return nil
+	}
+	if args[0] == "-v" || args[0] == "--version" || args[0] == "version" {
+		fmt.Fprintf(stdout, "snow %s\n", version)
 		return nil
 	}
 

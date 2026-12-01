@@ -15,7 +15,7 @@ description: >
 
 ## Installing and running
 
-Verify that `snow` is installed and available. If it is not, install it from `github.com/DaniFdz/snow`.
+Verify that `snow` is installed and available (`snow --version`). If it is not, install it from `github.com/DaniFdz/snow` (for example via `curl -fsSL https://raw.githubusercontent.com/DaniFdz/snow/main/scripts/install.sh | sh` or `go install`).
 
 Prefer `--json` whenever you parse, rank, or summarize results for the user. Run without `--json` only if you want the formatted table verbatim.
 
