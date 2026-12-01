@@ -31,10 +31,20 @@ Standard Go CLI layout (`cmd/snow` + `internal/...`) with zero external dependen
 
 ## Hard constraints
 
-1. **No browser in the CLI.** Every data source in Go code must be a plain HTTP request. Use a browser only during development to inspect network XHR calls and discover JSON endpoints, then hardcode those endpoints.
-2. **Keep zero third-party dependencies** in `go.mod` unless a task genuinely cannot be solved cleanly with the Go standard library.
-3. **Respect free upstream endpoints.** Keep per-host request spacing in `internal/httpcache/client.go` (350 ms default, 1050 ms for `router.project-osrm.org`) and keep disk caching enabled by default. Cache writes must stay atomic (write temp file, then rename).
-4. **Always update `skills/snow/SKILL.md` (and `README.md`) in the same change** whenever you update anything in the CLI: commands, flags, defaults, output or JSON fields, resort catalog behavior, report adapters, or data interpretation rules. `snow skill` prints this file from the binary. Do not maintain a second copy.
+1. **Every change to `main` lands through a pull request.** Never commit or push to `main`, not even a one-line docs fix. Work on a branch named `dani.fernandez/<slug>`, push it, and open a PR:
+
+   ```sh
+   git switch -c dani.fernandez/<slug>
+   git commit -m '<message>'
+   git push -u origin HEAD && gh pr create --fill
+   ```
+
+   `main` has branch protection that requires a PR and the `test` check and blocks force pushes and deletions, admins included. Run `sh scripts/install-hooks.sh` once per checkout so the tracked `.githooks/pre-push` fails before the network with the same message.
+2. **An agent merges only after the operator confirms that PR.** Open the PR, report it, and stop. The confirmation is the `merge-approved` label on that PR: merge once it is there, and never add it yourself, because putting it on under the operator's name is the exact mistake it exists to prevent. Never enable auto-merge, never mark a draft ready, and never push a tag. A confirmation covers the PR it is on and expires with it: "create a PR and merge" for one change does not authorize the next one, and nothing is confirmed until the label is on the PR.
+3. **No browser in the CLI.** Every data source in Go code must be a plain HTTP request. Use a browser only during development to inspect network XHR calls and discover JSON endpoints, then hardcode those endpoints.
+4. **Keep zero third-party dependencies** in `go.mod` unless a task genuinely cannot be solved cleanly with the Go standard library.
+5. **Respect free upstream endpoints.** Keep per-host request spacing in `internal/httpcache/client.go` (350 ms default, 1050 ms for `router.project-osrm.org`) and keep disk caching enabled by default. Cache writes must stay atomic (write temp file, then rename).
+6. **Always update `skills/snow/SKILL.md` (and `README.md`) in the same change** whenever you update anything in the CLI: commands, flags, defaults, output or JSON fields, resort catalog behavior, report adapters, or data interpretation rules. `snow skill` prints this file from the binary. Do not maintain a second copy.
 
 ## Data invariants (do not break)
 
@@ -72,11 +82,11 @@ Standard Go CLI layout (`cmd/snow` + `internal/...`) with zero external dependen
 gofmt -w .
 go vet ./...
 go test -race -count=1 ./...
-sh -n scripts/install.sh
+for f in scripts/install.sh scripts/install-hooks.sh scripts/check-pr-merge.sh .githooks/pre-push; do sh -n "$f" || exit 1; done
 go build -o snow ./cmd/snow
 ```
 
-On pushes to `main` and pull requests, CI runs vet, race tests, and the installer syntax check without contacting data providers.
+On pushes to `main` and pull requests, CI runs vet, race tests, and those four syntax checks without contacting data providers. On a push to `main` it also runs `pr-only`, which calls `sh scripts/check-pr-merge.sh "$GITHUB_SHA"` and fails when that commit has no merged pull request. The script is the CI tripwire and an audit for `main`; it cannot answer for a commit that is still only local, so do not expect it to pass before a branch is pushed and its PR merged.
 
 The live smoke test skips unless `SNOW_E2E=1`. It checks ECMWF and GFS forecasts, ERA5 seasons, modeled temperatures at two elevations, and N'Py and Pirineu365 reports. It disables the disk cache but keeps request pacing. Use `-count=1` to prevent Go from replaying a cached test result:
 
@@ -84,7 +94,7 @@ The live smoke test skips unless `SNOW_E2E=1`. It checks ECMWF and GFS forecasts
 SNOW_E2E=1 go test -count=1 -v ./...
 ```
 
-To publish a release binary for `scripts/install.sh`, tag `main` and push the tag (`git tag v0.1.0 && git push origin v0.1.0`).
+To publish a release binary for `scripts/install.sh`, tag the commit on `main` and push the tag (`git tag v0.1.0 && git push origin v0.1.0`). Pushing a tag is not a push to `main`, so branch protection does not block it.
 
 Run a quick live check against real endpoints after changing any parser or Open-Meteo logic:
 
@@ -93,3 +103,21 @@ Run a quick live check against real endpoints after changing any parser or Open-
 ./snow forecast --no-cache --days 10 formigal baqueira
 ./snow climatology --no-cache --window 12-01..12-10 formigal chamonix
 ```
+
+## Rules and what enforces them
+
+A rule an agent can break with nothing failing is not a rule. Each constraint above appears here with the check that catches it; `review only` means no automated check exists and you must not rely on one.
+
+| Rule | Enforced by |
+| --- | --- |
+| Every change to `main` lands through a pull request | GitHub branch protection on `main` (PR required, `test` required, force pushes and deletions blocked, admins included); `.githooks/pre-push` fails locally after `sh scripts/install-hooks.sh`; `scripts/check-pr-merge.sh` reddens the `pr-only` job on `main` |
+| Merge only after the operator adds `merge-approved` to that PR | The `merge-approval` CI job fails any PR without the label and `main` requires that check, admins included, so nothing merges without the confirmation on it. Nothing stops an agent from adding the label under the operator's account, so the half that matters is `review only`: never add it yourself |
+| Always pass `elevation` to Open-Meteo | `FetchEnsembleModel`, `FetchDeterministicWindow`, `FetchRecentSnowfall`, and `FetchClimatology` reject `altM <= 0`, and `internal/openmeteo/openmeteo_test.go` covers it |
+| Never label model `snow_depth` as piste depth | `review only`: keep the `CellDepthMedianCM` / `CELL DEPTH*` names |
+| Suppress deterministic snowfall past 7 days | `resolveForecastWindow` and the forecast-window tests in `cmd/snow` |
+| Reject incomplete or all-null ensemble windows | `parseEnsembleResponse` rejects them; ensemble tests cover missing coverage |
+| Do not average disagreeing model families | `CheckModelAgreement` returns `reliable: false`; ensemble tests cover divergence |
+| Keep the four report states and null fields | `reports.Report` uses `*int` / `*float64`; fixture tests in `internal/reports/reports_test.go` |
+| Keep zero third-party dependencies | `review only` |
+| Keep per-host pacing and the disk cache, atomic writes | `review only`; `internal/httpcache` is the only HTTP entry point |
+| Update `skills/snow/SKILL.md` and `README.md` with CLI changes | `review only` |
