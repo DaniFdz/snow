@@ -29,7 +29,7 @@ Standard Go CLI layout (`cmd/snow` + `internal/...`) with zero external dependen
 1. **No browser in the CLI.** Every data source in Go code must be a plain HTTP request. Use a browser only during development to inspect network XHR calls and discover JSON endpoints, then hardcode those endpoints.
 2. **Keep zero third-party dependencies** in `go.mod` unless a task genuinely cannot be solved cleanly with the Go standard library.
 3. **Respect free upstream endpoints.** Keep per-host request spacing in `internal/httpcache/client.go` (350 ms default, 1050 ms for `router.project-osrm.org`) and keep disk caching enabled by default. Cache writes must stay atomic (write temp file, then rename).
-4. **Update `SKILL.md` and `README.md`** whenever you add or change a command, flag, adapter, or JSON field.
+4. **Always update `SKILL.md` (and `README.md`) in the same change** whenever you update anything in the CLI: commands, flags, defaults, output or JSON fields, resort catalog behavior, report adapters, or data interpretation rules. Never ship a change that leaves `SKILL.md` out of date.
 
 ## Data invariants (do not break)
 

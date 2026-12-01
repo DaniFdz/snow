@@ -15,16 +15,7 @@ description: >
 
 ## Installing and running
 
-Check whether `snow` is on `PATH`. If not, clone the private repository `DaniFdz/snow` and install or build the binary:
-
-```sh
-if ! command -v snow >/dev/null 2>&1; then
-  git clone git@github.com:DaniFdz/snow.git /tmp/snow
-  (cd /tmp/snow && go install ./cmd/snow)
-fi
-```
-
-If `$(go env GOPATH)/bin` is not on `PATH`, build locally instead (`go build -o /tmp/snow/snow ./cmd/snow`) and invoke `/tmp/snow/snow`.
+Verify that `snow` is installed and available. If it is not, install it from `github.com/DaniFdz/snow`.
 
 Prefer `--json` whenever you parse, rank, or summarize results for the user. Run without `--json` only if you want the formatted table verbatim.
 
