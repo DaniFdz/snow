@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DaniFdz/snow/internal/httpcache"
-	"github.com/DaniFdz/snow/internal/openmeteo"
-	"github.com/DaniFdz/snow/internal/reports"
-	"github.com/DaniFdz/snow/internal/resorts"
+	"github.com/DaniFdz/snow-cli/internal/httpcache"
+	"github.com/DaniFdz/snow-cli/internal/openmeteo"
+	"github.com/DaniFdz/snow-cli/internal/reports"
+	"github.com/DaniFdz/snow-cli/internal/resorts"
 )
 
 func TestLiveUpstreams(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DaniFdz/snow/internal/httpcache"
+	"github.com/DaniFdz/snow-cli/internal/httpcache"
 )
 
 func fetchNPy(ctx context.Context, client *httpcache.Client, resortID string) (Report, error) {

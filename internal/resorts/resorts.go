@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DaniFdz/snow/internal/httpcache"
+	"github.com/DaniFdz/snow-cli/internal/httpcache"
 )
 
 //go:embed resorts.json

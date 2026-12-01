@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/DaniFdz/snow/internal/httpcache"
+	"github.com/DaniFdz/snow-cli/internal/httpcache"
 )
 
 var (

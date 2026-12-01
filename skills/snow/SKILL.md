@@ -13,11 +13,11 @@ description: >
 
 `snow` queries official ski-resort reports, Open-Meteo ensemble/deterministic/ERA5 APIs, and OSRM driving routes over plain HTTP with local disk caching and no API keys.
 
-Install this skill with `npx skills add DaniFdz/snow --skill snow`.
+Install this skill with `npx skills add DaniFdz/snow-cli --skill snow`.
 
 ## Installing and running
 
-Verify that `snow` is installed and available (`snow --version`). If it is not, install it from `github.com/DaniFdz/snow` with `curl -fsSL https://raw.githubusercontent.com/DaniFdz/snow/main/scripts/install.sh | sh`, with `go install github.com/DaniFdz/snow/cmd/snow@latest`, or with `go build -o snow ./cmd/snow` in a checkout.
+Verify that `snow` is installed and available (`snow --version`). If it is not, install it from `github.com/DaniFdz/snow-cli` with `curl -fsSL https://raw.githubusercontent.com/DaniFdz/snow-cli/main/scripts/install.sh | sh`, with `go install github.com/DaniFdz/snow-cli/cmd/snow@latest`, or with `go build -o snow ./cmd/snow` in a checkout.
 
 `snow skill` prints this file as Markdown from the binary, so it works offline and in any directory.
 

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DaniFdz/snow/internal/httpcache"
+	"github.com/DaniFdz/snow-cli/internal/httpcache"
 )
 
 func fetchPirineu365(ctx context.Context, client *httpcache.Client, stationID string) (Report, error) {

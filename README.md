@@ -7,14 +7,14 @@
 Linux or macOS (installs the latest release binary into `~/.local/bin`, override with `SNOW_INSTALL_DIR`):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/DaniFdz/snow/main/scripts/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/DaniFdz/snow-cli/main/scripts/install.sh | sh
 snow --version
 ```
 
 Or with Go:
 
 ```sh
-go install github.com/DaniFdz/snow/cmd/snow@latest
+go install github.com/DaniFdz/snow-cli/cmd/snow@latest
 ```
 
 Or build locally:
@@ -30,7 +30,7 @@ The canonical agent skill is `skills/snow/SKILL.md`. It is embedded in the binar
 Install it for an agent with the skills CLI:
 
 ```sh
-npx skills add DaniFdz/snow --skill snow
+npx skills add DaniFdz/snow-cli --skill snow
 ```
 
 ## Commands
