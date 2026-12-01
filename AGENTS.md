@@ -69,7 +69,16 @@ Standard Go CLI layout (`cmd/snow` + `internal/...`) with zero external dependen
 gofmt -w .
 go vet ./...
 go test -race -count=1 ./...
+sh -n scripts/install.sh
 go build -o snow ./cmd/snow
+```
+
+On pushes to `main` and pull requests, CI runs vet, race tests, and the installer syntax check without contacting data providers.
+
+The live smoke test skips unless `SNOW_E2E=1`. It checks ECMWF and GFS forecasts, ERA5 seasons, modeled temperatures at two elevations, and N'Py and Pirineu365 reports. It disables the disk cache but keeps request pacing. Use `-count=1` to prevent Go from replaying a cached test result:
+
+```sh
+SNOW_E2E=1 go test -count=1 -v ./...
 ```
 
 To publish a release binary for `scripts/install.sh`, tag `main` and push the tag (`git tag v0.1.0 && git push origin v0.1.0`).
