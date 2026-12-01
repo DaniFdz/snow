@@ -5,6 +5,15 @@ on:
     branches:
       - main
   pull_request:
+    # labeled/unlabeled re-run this workflow when the operator adds the merge
+    # confirmation, so the required `merge-approval` check turns green without
+    # a new commit.
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - labeled
+      - unlabeled
 
 permissions:
   contents: read
@@ -31,6 +40,53 @@ jobs:
           for f in scripts/install.sh scripts/install-hooks.sh scripts/check-pr-merge.sh .githooks/pre-push; do
             sh -n "$f" || exit 1
           done
+
+  # An agent merges only after the operator confirms that PR by adding the
+  # `merge-approved` label. This job turns that confirmation into a check, so a
+  # merge cannot happen by accident. It cannot tell who added the label: agents
+  # act as the operator's account, which is why adding it yourself stays a
+  # documented rule, not something this job can prevent.
+  merge-approval:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Require the merge-approved label
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          TRIGGERING_PR: ${{ github.event.pull_request.number }}
+        run: |
+          # GitHub applies a required check to the commit, not to the pull
+          # request. Two PRs can share a head commit, so the label must be on
+          # every open PR with this head, or a confirmed sibling would unlock
+          # an unconfirmed one.
+          prs=$(gh api "repos/$GH_REPO/commits/$SHA/pulls" --paginate \
+            --jq '.[] | select(.state == "open") | .number')
+          [ -n "$prs" ] || prs=$TRIGGERING_PR
+
+          unconfirmed=""
+          for pr in $prs; do
+            labels=$(gh pr view "$pr" --repo "$GH_REPO" --json labels \
+              --jq '[.labels[].name] | join(" ")')
+            case " $labels " in
+              *" merge-approved "*) ;;
+              *) unconfirmed="$unconfirmed #$pr" ;;
+            esac
+          done
+
+          if [ -z "$unconfirmed" ]; then
+            echo "ok: the operator confirmed this PR with the merge-approved label"
+            exit 0
+          fi
+
+          echo "error: no merge-approved label on$unconfirmed, so the merge is not confirmed." >&2
+          echo "       The operator adds that label to confirm a merge. Ask them for it;" >&2
+          echo "       do not add it yourself. See AGENTS.md hard constraint 2." >&2
+          exit 1
 
   # main only moves through a pull request. Branch protection enforces that on
   # GitHub; this job is the in-repo tripwire that turns red the moment a commit
