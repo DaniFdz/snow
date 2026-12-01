@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 
-repo="DaniFdz/snow"
+repo="DaniFdz/snow-cli"
 dir="${SNOW_INSTALL_DIR:-$HOME/.local/bin}"
 
 os=$(uname -s | tr '[:upper:]' '[:lower:]')

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DaniFdz/snow/internal/httpcache"
-	"github.com/DaniFdz/snow/internal/resorts"
+	"github.com/DaniFdz/snow-cli/internal/httpcache"
+	"github.com/DaniFdz/snow-cli/internal/resorts"
 )
 
 const (

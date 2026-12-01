@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/DaniFdz/snow/skills/snow"
+	"github.com/DaniFdz/snow-cli/skills/snow"
 )
 
 type options struct {
