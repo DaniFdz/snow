@@ -1,0 +1,69 @@
+<!doctype html>
+<!-- README banner, 1440x420. Rendered by render.mjs; __ART__ and /*__FONTS__*/ are injected. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>snow — README banner</title>
+<style>
+/*__FONTS__*/
+:root {
+  --ink: #f1f8ff;
+  --body: #c6dbec;
+  --muted: #93b0c8;
+  --gold: #f5b877;
+  --ice: #9adcff;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+  --sans: "Inter", system-ui, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1440px; height: 420px; overflow: hidden; }
+body { background: #06121c; font-family: var(--sans); color: var(--ink); }
+
+.stage { position: relative; width: 1440px; height: 420px; overflow: hidden; }
+.art {
+  position: absolute; inset: 0;
+  background-image: url("__ART__");
+  background-size: cover; background-position: 60% 42%;
+}
+.scrim {
+  position: absolute; inset: 0;
+  background:
+    linear-gradient(92deg,
+      rgba(4,12,20,.955) 0%,
+      rgba(4,12,20,.9) 38%,
+      rgba(4,12,20,.62) 56%,
+      rgba(4,12,20,.22) 72%,
+      rgba(4,12,20,0) 92%),
+    linear-gradient(0deg, rgba(4,12,20,.55) 0%, rgba(4,12,20,0) 46%);
+}
+.content { position: relative; height: 100%; padding: 0 62px; display: flex; flex-direction: column; justify-content: center; }
+.eyebrow {
+  font-family: var(--mono); font-size: 11.5px; letter-spacing: .22em; text-transform: uppercase;
+  color: var(--muted); display: flex; align-items: center; gap: 9px;
+}
+.eyebrow .dot { width: 4px; height: 4px; border-radius: 50%; background: var(--ice); box-shadow: 0 0 8px var(--ice); }
+.wordmark { margin-top: 10px; font-size: 100px; font-weight: 800; letter-spacing: -.055em; line-height: .9; }
+.tagline { margin-top: 14px; max-width: 1080px; font-size: 23px; line-height: 1.4; color: var(--body); letter-spacing: -.004em; text-wrap: pretty; }
+.tagline b { color: var(--ink); font-weight: 600; }
+.chip {
+  margin-top: 20px; align-self: flex-start;
+  font-family: var(--mono); font-size: 13px; color: #b7d3e6;
+  background: rgba(3,10,17,.72); border: 1px solid rgba(147,216,251,.22);
+  border-radius: 8px; padding: 9px 14px;
+}
+.chip .p { color: var(--gold); font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="art"></div>
+  <div class="scrim"></div>
+  <div class="content">
+    <div class="eyebrow"><span class="dot"></span>Go CLI · no browser · no API keys</div>
+    <div class="wordmark">snow</div>
+    <div class="tagline">Ski-station snow reports, <b>51-member snowfall ensembles</b>, ERA5 baselines and drive times.</div>
+    <div class="chip"><span class="p">$</span> snow status --country ES,AD</div>
+  </div>
+</div>
+</body>
+</html>

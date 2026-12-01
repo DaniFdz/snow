@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- Square repo icon, 1024x1024: the AI artwork, vignetted, no type so it survives 32px favicons. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>snow — icon</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1024px; height: 1024px; overflow: hidden; background: #06121c; }
+.stage { position: relative; width: 1024px; height: 1024px; overflow: hidden; }
+.art {
+  position: absolute; inset: 0;
+  background-image: url("__ART__");
+  background-size: cover; background-position: 50% 46%;
+}
+/* Vignette keeps the mark readable when GitHub crops it to a circle. */
+.vignette {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(115% 115% at 50% 44%, rgba(4,12,20,0) 44%, rgba(4,12,20,.55) 82%, rgba(4,12,20,.8) 100%),
+    linear-gradient(0deg, rgba(4,12,20,.45) 0%, rgba(4,12,20,0) 38%);
+}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="art"></div>
+  <div class="vignette"></div>
+</div>
+</body>
+</html>

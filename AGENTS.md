@@ -26,6 +26,7 @@ Standard Go CLI layout (`cmd/snow` + `internal/...`) with zero external dependen
 | `scripts/install.sh` | POSIX installer fetching the latest GitHub Release tarball + `checksums.txt` into `~/.local/bin` (`SNOW_INSTALL_DIR`) |
 | `.github/workflows/release.yml` | Builds `linux`/`darwin` `amd64`/`arm64` tarballs + `checksums.txt` and publishes a GitHub Release on `v*` tags |
 | `skills/snow/SKILL.md` | Canonical agent skill explaining how to run `snow` and interpret its output |
+| `assets/` | Committed repo artwork: README banner, GitHub social preview, square icon (`assets/build/README.md` explains regeneration) |
 | `skills/snow/skill.go` | Embeds the canonical Markdown for `snow skill` |
 
 ## Hard constraints

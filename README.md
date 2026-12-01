@@ -1,3 +1,5 @@
+![snow — ski-station snow reports, ensemble snowfall probabilities, ERA5 baselines and drive times from the terminal](assets/hero.png)
+
 # snow
 
 `snow` is a Go CLI that reports ski-station snow status, recent snowfall, multi-member snowfall probability distributions, ERA5 snow-depth climatology, and driving-time comparisons. Every request uses plain HTTP with no browser and no API keys.
