@@ -39,28 +39,56 @@ node assets/build/render.mjs social     # or just one: social | hero | icon
 which keeps small type sharp on retina screens. `CHROME=/path/to/chromium` overrides the
 browser. Anything with `ffmpeg` and Chromium works; no npm dependencies.
 
+## Style
+
+**Flat vector illustration** — layered mountain silhouettes, a pale moon disc, a midnight-to-teal
+gradient sky. Chosen over three alternatives that were rendered and compared with identical type:
+
+a cinematic photograph (what shipped first, kept in git history at `07d3acb`), a retro screen-print
+travel poster (needs a bespoke layout — its paper border and the scrim fight each other), and an
+isometric data diorama (close second; the strongest concept, but busier behind a terminal panel).
+
+Flat vector won on two things the others cannot match: it reads at every size, and it carries no
+AI artefacts at all — no invented rock shapes, no melting ridgelines.
+
 ## How the artwork was made
 
-Local, open weights, no hosted API — **Qwen-Image 2.1 turbo** (Q8_0 GGUF, 8 steps, cfg 1.0)
-on a Radeon RX 6800 XT, driven through the `open-higgsfield` skill's `comfy.sh still`
+Local, open weights, no hosted API — **Qwen-Image 2.1 turbo** (Q8_0 GGUF, 8 steps, cfg 1.0) on a
+Radeon RX 6800 XT, driven through the `open-higgsfield` skill's `comfy.sh still`
 (`skills/open-higgsfield/scripts/still.py`).
 
-| target | size | seed | prompt emphasis |
-| --- | --- | --- | --- |
-| social | 1280×640 | 11 | Pyrenean ski ridge at sunrise, spindrift, deep navy sky, stars |
-| hero | 1536×448 | 21 | panoramic range, golden plume in the right third, hazy valley layers |
-| icon | 1024×1024 | 31 | one centered snow-capped peak, first light, snow plume off the summit |
+| target | size | source |
+| --- | --- | --- |
+| `art/social.png` | 1280×640 | native render, seed 41 |
+| `art/hero.png` | 1440×420 | crop `1280:373:0:190` + 1.13× lanczos upscale |
+| `art/icon.png` | 1024×1024 | crop `560:560:620:80` + 1.83× lanczos upscale |
 
-Shared prompt tail: *cinematic photograph, extremely detailed, medium format film, subtle
-grain, cold blue shadows and warm amber highlights, no text, no watermark, no people.*
-The "no text" instruction matters: image models still misspell wordmarks, which is the other
-reason all type is drawn in HTML.
+Prompt (seed 41), shared tail omitted:
 
-## If you only want to swap the photograph
+> Flat vector illustration, minimal geometric alpine landscape: layered mountain silhouettes in deep
+> navy and steel blue, snow caps as clean white shapes, a large pale sun disc low on the horizon,
+> soft gradient sky from midnight blue to dusty teal, a few thin snowfall streaks, flat colour fills
+> with no texture, generous calm negative space in the left third, poster-like composition, crisp
+> edges, no text, no lettering, no watermark, no people.
+
+The "no text" instruction matters: image models still misspell wordmarks, which is the other reason
+all type is drawn in HTML.
+
+**Known gap:** `hero` and `icon` are crops of the 2:1 frame, not native renders. Native wide and
+square frames would give better compositions — the GPU box crashed twice mid-session before they
+were made. To do it properly, re-render at 1440×420 and 1024×1024 with the same prompt and drop the
+results in at `assets/art/hero.png` / `assets/art/icon.png`; nothing else needs to change.
+
+## If you only want to swap the artwork
 
 Drop a new PNG at `assets/art/<target>.png` (same name) and run `node assets/build/render.mjs`.
-The scrim keeps the left third of `social.png`/`hero.png` dark enough for text; on a photo
-with a bright left side, raise the `.scrim` opacities in the matching HTML file.
+The scrim keeps the left third of `social.png`/`hero.png` dark enough for text; on art with a bright
+left side, raise the `.scrim` opacities in the matching HTML file. To compare styles without
+touching the committed images, `--art` and `--out` override the background and destination:
+
+```sh
+node assets/build/render.mjs social --art=try.png --out=/tmp/try-card.png
+```
 
 ## Uploading the social preview
 

@@ -115,9 +115,22 @@ async function renderOne(name, t, fonts) {
   console.log(`ok ${name} -> ${t.out} (${t.width}x${t.height})`);
 }
 
-const wanted = process.argv.slice(2).filter((a) => !a.startsWith("-"));
+const wanted = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+const flags = Object.fromEntries(
+  process.argv.slice(2)
+    .filter((a) => a.startsWith("--"))
+    .map((a) => a.replace(/^--/, "").split("=")),
+);
+
 const names = wanted.length ? wanted : Object.keys(TARGETS);
 for (const n of names) if (!TARGETS[n]) throw new Error(`unknown target ${n}; use ${Object.keys(TARGETS).join(", ")}`);
+
+// --art / --out swap the background and destination, for comparing style candidates
+// without touching the committed images: node render.mjs social --art=x.png --out=y.png
+for (const n of names) {
+  if (flags.art) TARGETS[n].art = flags.art;
+  if (flags.out) TARGETS[n].out = flags.out;
+}
 
 const fonts = await fontCss();
 for (const n of names) await renderOne(n, TARGETS[n], fonts);
