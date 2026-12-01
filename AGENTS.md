@@ -39,10 +39,11 @@ Standard Go CLI layout (`cmd/snow` + `internal/...`) with zero external dependen
    ```
 
    `main` has branch protection that requires a PR and the `test` check and blocks force pushes and deletions, admins included. Run `sh scripts/install-hooks.sh` once per checkout so the tracked `.githooks/pre-push` fails before the network with the same message.
-2. **No browser in the CLI.** Every data source in Go code must be a plain HTTP request. Use a browser only during development to inspect network XHR calls and discover JSON endpoints, then hardcode those endpoints.
-3. **Keep zero third-party dependencies** in `go.mod` unless a task genuinely cannot be solved cleanly with the Go standard library.
-4. **Respect free upstream endpoints.** Keep per-host request spacing in `internal/httpcache/client.go` (350 ms default, 1050 ms for `router.project-osrm.org`) and keep disk caching enabled by default. Cache writes must stay atomic (write temp file, then rename).
-5. **Always update `skills/snow/SKILL.md` (and `README.md`) in the same change** whenever you update anything in the CLI: commands, flags, defaults, output or JSON fields, resort catalog behavior, report adapters, or data interpretation rules. `snow skill` prints this file from the binary. Do not maintain a second copy.
+2. **A merge is the operator's action, not the agent's.** Stop at an open PR with green checks and report it. Never run `gh pr merge`, never enable auto-merge, never mark a draft ready for review, and never push a tag. An instruction to merge covers the PR named in that message and expires with it: "create a PR and merge" for one change does not authorize the next one.
+3. **No browser in the CLI.** Every data source in Go code must be a plain HTTP request. Use a browser only during development to inspect network XHR calls and discover JSON endpoints, then hardcode those endpoints.
+4. **Keep zero third-party dependencies** in `go.mod` unless a task genuinely cannot be solved cleanly with the Go standard library.
+5. **Respect free upstream endpoints.** Keep per-host request spacing in `internal/httpcache/client.go` (350 ms default, 1050 ms for `router.project-osrm.org`) and keep disk caching enabled by default. Cache writes must stay atomic (write temp file, then rename).
+6. **Always update `skills/snow/SKILL.md` (and `README.md`) in the same change** whenever you update anything in the CLI: commands, flags, defaults, output or JSON fields, resort catalog behavior, report adapters, or data interpretation rules. `snow skill` prints this file from the binary. Do not maintain a second copy.
 
 ## Data invariants (do not break)
 
@@ -109,6 +110,7 @@ A rule an agent can break with nothing failing is not a rule. Each constraint ab
 | Rule | Enforced by |
 | --- | --- |
 | Every change to `main` lands through a pull request | GitHub branch protection on `main` (PR required, `test` required, force pushes and deletions blocked, admins included); `.githooks/pre-push` fails locally after `sh scripts/install-hooks.sh`; `scripts/check-pr-merge.sh` reddens the `pr-only` job on `main` |
+| Open a PR and stop; the operator merges | `review only`, and no check can enforce it while agents use the operator's GitHub account: a check cannot tell who pressed merge, and anything the operator can trigger an agent can trigger with the same token. The only technical gate is credential separation: give agents a token without `pull_requests: write` and `contents: read` on `main`, or review from a second account and set `required_approving_review_count: 1`. Until one of those exists, this rule is behavioural and a merged PR is the operator's signal that it was ignored |
 | Always pass `elevation` to Open-Meteo | `FetchEnsembleModel`, `FetchDeterministicWindow`, `FetchRecentSnowfall`, and `FetchClimatology` reject `altM <= 0`, and `internal/openmeteo/openmeteo_test.go` covers it |
 | Never label model `snow_depth` as piste depth | `review only`: keep the `CellDepthMedianCM` / `CELL DEPTH*` names |
 | Suppress deterministic snowfall past 7 days | `resolveForecastWindow` and the forecast-window tests in `cmd/snow` |
