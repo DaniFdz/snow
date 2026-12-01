@@ -26,5 +26,29 @@ jobs:
       - name: Test
         run: go test -race -count=1 ./...
 
-      - name: Check installer syntax
-        run: sh -n scripts/install.sh
+      - name: Check script syntax
+        run: |
+          for f in scripts/install.sh scripts/install-hooks.sh scripts/check-pr-merge.sh .githooks/pre-push; do
+            sh -n "$f" || exit 1
+          done
+
+  # main only moves through a pull request. Branch protection enforces that on
+  # GitHub; this job is the in-repo tripwire that turns red the moment a commit
+  # arrives on main without a merged pull request (protection disabled or
+  # bypassed, or a direct push from a token that ignored it). It judges the tip
+  # of the push, which is the commit a direct push adds.
+  pr-only:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Require a pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: sh scripts/check-pr-merge.sh "$SHA"

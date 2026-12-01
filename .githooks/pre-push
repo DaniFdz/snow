@@ -1,0 +1,40 @@
+#!/bin/sh
+# Refuse a direct push to main of the protected repository: every change lands
+# through a pull request.
+#
+# The authoritative gate is the `main` branch protection rule on GitHub, which
+# rejects the push even with this hook skipped. This hook only fails earlier,
+# before the network, and names the commands to use instead.
+#
+# Only DaniFdz/snow-cli is guarded; a fork or a local mirror keeps its own
+# policy and can still be pushed to main.
+#
+# Enable it in a checkout with `sh scripts/install-hooks.sh`.
+# A deliberate exception (for example, restoring a broken main) is only
+# possible through GitHub branch protection, not here.
+
+protected=https://github.com/DaniFdz/snow-cli
+remote_url=${2:-}
+
+case "$remote_url" in
+  *github.com[:/]DaniFdz/snow-cli | \
+  *github.com[:/]DaniFdz/snow-cli.git | \
+  *github.com[:/]DaniFdz/snow-cli/) guarded=1 ;;
+  *) guarded=0 ;;
+esac
+
+status=0
+while read -r local_ref local_sha remote_ref remote_sha; do
+  [ "$guarded" = 1 ] || continue
+  case "$remote_ref" in
+    refs/heads/main)
+      echo "pre-push: refusing to push to main of $protected." >&2
+      echo "pre-push: main only moves through a pull request. Use:" >&2
+      echo "            git switch -c dani.fernandez/<slug>" >&2
+      echo "            git commit -m '<message>'" >&2
+      echo "            git push -u origin HEAD && gh pr create --fill" >&2
+      status=1
+      ;;
+  esac
+done
+exit $status
