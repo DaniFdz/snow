@@ -2,7 +2,22 @@
 
 `snow` is a Go CLI that reports ski-station snow status, recent snowfall, multi-member snowfall probability distributions, ERA5 snow-depth climatology, and driving-time comparisons. Every request uses plain HTTP with no browser and no API keys.
 
-## Build
+## Install
+
+Linux or macOS (installs the latest release binary into `~/.local/bin`, override with `SNOW_INSTALL_DIR`):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/DaniFdz/snow/main/scripts/install.sh | sh
+snow --version
+```
+
+Or with Go:
+
+```sh
+go install github.com/DaniFdz/snow/cmd/snow@latest
+```
+
+Or build locally:
 
 ```sh
 go build -o snow ./cmd/snow

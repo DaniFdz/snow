@@ -22,6 +22,8 @@ Standard Go CLI layout (`cmd/snow` + `internal/...`) with zero external dependen
 | `internal/reports/france.go` | French Pyrenees adapter (`npy`) |
 | `internal/reports/italy.go` | Italian Alps adapters (`livigno`, `bormio`) |
 | `internal/reports/reports_test.go` | Fixture tests for official report adapters and state normalization |
+| `scripts/install.sh` | POSIX installer fetching the latest GitHub Release tarball + `checksums.txt` into `~/.local/bin` (`SNOW_INSTALL_DIR`) |
+| `.github/workflows/release.yml` | Builds `linux`/`darwin` `amd64`/`arm64` tarballs + `checksums.txt` and publishes a GitHub Release on `v*` tags |
 | `SKILL.md` | Agent usage skill explaining how to run `snow` and interpret its output |
 
 ## Hard constraints
@@ -69,6 +71,8 @@ go vet ./...
 go test -race -count=1 ./...
 go build -o snow ./cmd/snow
 ```
+
+To publish a release binary for `scripts/install.sh`, tag `main` and push the tag (`git tag v0.1.0 && git push origin v0.1.0`).
 
 Run a quick live check against real endpoints after changing any parser or Open-Meteo logic:
 
