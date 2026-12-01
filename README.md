@@ -5,7 +5,7 @@
 ## Build
 
 ```sh
-go build -o snow .
+go build -o snow ./cmd/snow
 ```
 
 ## Commands

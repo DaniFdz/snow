@@ -1,4 +1,4 @@
-package main
+package reports
 
 import "testing"
 
@@ -34,7 +34,6 @@ func TestParseNPyNullLengthsAndTieBreak(t *testing.T) {
 		t.Fatalf("same-date lastSnowFall tie must pick max depth (15), got %v", rep.RecentSnowCM)
 	}
 
-	// All-null lengths (Cauterets) must not fabricate 0 km.
 	noLengths := []byte(`{
 		"openingStatus": false,
 		"snowInfo": [],

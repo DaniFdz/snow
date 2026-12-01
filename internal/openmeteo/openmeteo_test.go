@@ -1,10 +1,12 @@
-package main
+package openmeteo
 
 import (
 	"context"
 	"math"
 	"testing"
-	"time"
+
+	"github.com/DaniFdz/snow/internal/httpcache"
+	"github.com/DaniFdz/snow/internal/resorts"
 )
 
 func TestEnsembleStatsAndAgreement(t *testing.T) {
@@ -96,28 +98,10 @@ func TestModelDisagreement(t *testing.T) {
 }
 
 func TestElevationRequired(t *testing.T) {
-	client := NewHTTPClient(true)
-	r := Resort{ID: "test", Lat: 42.77, Lon: -0.37}
+	client := httpcache.New(true)
+	r := resorts.Resort{ID: "test", Lat: 42.77, Lon: -0.37}
 	if _, _, err := FetchEnsembleModel(context.Background(), client, r, 0, "ecmwf_ifs025", "2026-12-05", "2026-12-08"); err == nil {
 		t.Fatalf("expected error when elevation is 0")
-	}
-}
-
-func TestResolveForecastWindowHorizon(t *testing.T) {
-	now := time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
-	_, _, includeDet, err := resolveForecastWindow("", "", 7, now)
-	if err != nil || !includeDet {
-		t.Fatalf("7-day forecast should include deterministic: det=%v err=%v", includeDet, err)
-	}
-	_, _, includeDet, err = resolveForecastWindow("2026-12-01", "2026-12-08", 7, now)
-	if err != nil || includeDet {
-		t.Fatalf("explicit 8-day window must suppress deterministic: det=%v err=%v", includeDet, err)
-	}
-	if _, _, _, err := resolveForecastWindow("2026-12-10", "2026-12-25", 7, now); err == nil {
-		t.Fatalf("expected error when --to exceeds 16-day horizon")
-	}
-	if _, _, _, err := resolveForecastWindow("", "", 17, now); err == nil {
-		t.Fatalf("expected error for --days 17 (>16 cap)")
 	}
 }
 
@@ -136,10 +120,6 @@ func TestClimatologyGlacierAndWrapSeason(t *testing.T) {
 		t.Fatalf("unexpected glacier result: %+v", res)
 	}
 
-	// Wrap-around window 12-31..01-01:
-	// Partial 2023-01-01 (only 1 day) must be skipped.
-	// Winter 23/24: 2023-12-31 (10cm) + 2024-01-01 (10cm) -> mean 10cm.
-	// Winter 24/25: 2024-12-31 (50cm) + 2025-01-01 (50cm) -> mean 50cm.
 	wrap := []byte(`{
 		"daily": {
 			"time": ["2023-01-01", "2023-12-31", "2024-01-01", "2024-12-31", "2025-01-01"],

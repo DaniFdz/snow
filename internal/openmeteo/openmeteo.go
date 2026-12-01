@@ -1,4 +1,4 @@
-package main
+package openmeteo
 
 import (
 	"context"
@@ -9,16 +9,19 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/DaniFdz/snow/internal/httpcache"
+	"github.com/DaniFdz/snow/internal/resorts"
 )
 
 const (
-	openMeteoEnsembleBase = "https://ensemble-api.open-meteo.com/v1/ensemble"
-	openMeteoForecastBase = "https://api.open-meteo.com/v1/forecast"
-	openMeteoArchiveBase  = "https://archive-api.open-meteo.com/v1/archive"
-	glacierSuspectCM      = 300.0
-	ensembleTTL           = 3 * time.Hour
-	forecastTTL           = 2 * time.Hour
-	archiveTTL            = 30 * 24 * time.Hour
+	ensembleBase     = "https://ensemble-api.open-meteo.com/v1/ensemble"
+	forecastBase     = "https://api.open-meteo.com/v1/forecast"
+	archiveBase      = "https://archive-api.open-meteo.com/v1/archive"
+	glacierSuspectCM = 300.0
+	ensembleTTL      = 3 * time.Hour
+	forecastTTL      = 2 * time.Hour
+	archiveTTL       = 30 * 24 * time.Hour
 )
 
 type ModelDistribution struct {
@@ -77,13 +80,13 @@ func tzOrDefault(tz string) string {
 	return tz
 }
 
-func FetchEnsembleModel(ctx context.Context, client *HTTPClient, r Resort, altM int, model, startDate, endDate string) (*ModelDistribution, string, error) {
+func FetchEnsembleModel(ctx context.Context, client *httpcache.Client, r resorts.Resort, altM int, model, startDate, endDate string) (*ModelDistribution, string, error) {
 	if altM <= 0 {
 		return nil, "", fmt.Errorf("elevation is required for snowfall forecasts")
 	}
 	u := fmt.Sprintf(
 		"%s?latitude=%.4f&longitude=%.4f&elevation=%d&hourly=snowfall,snow_depth&models=%s&forecast_days=16&timezone=%s",
-		openMeteoEnsembleBase, r.Lat, r.Lon, altM, url.QueryEscape(model), url.QueryEscape(tzOrDefault(r.Timezone)),
+		ensembleBase, r.Lat, r.Lon, altM, url.QueryEscape(model), url.QueryEscape(tzOrDefault(r.Timezone)),
 	)
 	body, err := client.Get(ctx, u, nil, ensembleTTL)
 	if err != nil {
@@ -272,7 +275,7 @@ func CheckModelAgreement(ecmwf, gfs *ModelDistribution) (bool, string) {
 	return true, ""
 }
 
-func FetchEnsembleForecast(ctx context.Context, client *HTTPClient, r Resort, altM int, startDate, endDate string, includeDeterministic bool) (*EnsembleForecast, error) {
+func FetchEnsembleForecast(ctx context.Context, client *httpcache.Client, r resorts.Resort, altM int, startDate, endDate string, includeDeterministic bool) (*EnsembleForecast, error) {
 	ec, oorReason, err := FetchEnsembleModel(ctx, client, r, altM, "ecmwf_ifs025", startDate, endDate)
 	if err != nil {
 		return nil, err
@@ -302,13 +305,13 @@ func FetchEnsembleForecast(ctx context.Context, client *HTTPClient, r Resort, al
 	return res, nil
 }
 
-func FetchDeterministicWindow(ctx context.Context, client *HTTPClient, r Resort, altM int, startDate, endDate string) (*DeterministicSummary, error) {
+func FetchDeterministicWindow(ctx context.Context, client *httpcache.Client, r resorts.Resort, altM int, startDate, endDate string) (*DeterministicSummary, error) {
 	if altM <= 0 {
 		return nil, fmt.Errorf("elevation is required")
 	}
 	u := fmt.Sprintf(
 		"%s?latitude=%.4f&longitude=%.4f&elevation=%d&daily=snowfall_sum,temperature_2m_max,temperature_2m_min&models=best_match&forecast_days=16&timezone=%s",
-		openMeteoForecastBase, r.Lat, r.Lon, altM, url.QueryEscape(tzOrDefault(r.Timezone)),
+		forecastBase, r.Lat, r.Lon, altM, url.QueryEscape(tzOrDefault(r.Timezone)),
 	)
 	body, err := client.Get(ctx, u, nil, forecastTTL)
 	if err != nil {
@@ -361,13 +364,13 @@ func FetchDeterministicWindow(ctx context.Context, client *HTTPClient, r Resort,
 	}, nil
 }
 
-func FetchRecentSnowfall(ctx context.Context, client *HTTPClient, r Resort, altM int) (*RecentSnowfall, error) {
+func FetchRecentSnowfall(ctx context.Context, client *httpcache.Client, r resorts.Resort, altM int) (*RecentSnowfall, error) {
 	if altM <= 0 {
 		return nil, fmt.Errorf("elevation is required")
 	}
 	u := fmt.Sprintf(
 		"%s?latitude=%.4f&longitude=%.4f&elevation=%d&daily=snowfall_sum&models=best_match&past_days=7&forecast_days=1&timezone=%s",
-		openMeteoForecastBase, r.Lat, r.Lon, altM, url.QueryEscape(tzOrDefault(r.Timezone)),
+		forecastBase, r.Lat, r.Lon, altM, url.QueryEscape(tzOrDefault(r.Timezone)),
 	)
 	body, err := client.Get(ctx, u, nil, forecastTTL)
 	if err != nil {
@@ -408,7 +411,7 @@ func FetchRecentSnowfall(ctx context.Context, client *HTTPClient, r Resort, altM
 	}, nil
 }
 
-func FetchClimatology(ctx context.Context, client *HTTPClient, r Resort, altM int, startMMDD, endMMDD string, startYear, endYear int) (*ClimatologyResult, error) {
+func FetchClimatology(ctx context.Context, client *httpcache.Client, r resorts.Resort, altM int, startMMDD, endMMDD string, startYear, endYear int) (*ClimatologyResult, error) {
 	if altM <= 0 {
 		return nil, fmt.Errorf("elevation is required")
 	}
@@ -426,7 +429,7 @@ func FetchClimatology(ctx context.Context, client *HTTPClient, r Resort, altM in
 	}
 	u := fmt.Sprintf(
 		"%s?latitude=%.4f&longitude=%.4f&elevation=%d&start_date=%s&end_date=%s&daily=snow_depth_mean&timezone=%s",
-		openMeteoArchiveBase, r.Lat, r.Lon, altM, startDate, endDate, url.QueryEscape(tzOrDefault(r.Timezone)),
+		archiveBase, r.Lat, r.Lon, altM, startDate, endDate, url.QueryEscape(tzOrDefault(r.Timezone)),
 	)
 	body, err := client.Get(ctx, u, nil, archiveTTL)
 	if err != nil {

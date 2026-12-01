@@ -18,7 +18,7 @@ description: >
 Check whether `snow` is on `PATH`. If not, build or run it from the repository checkout (`~/projects/snow`):
 
 ```sh
-command -v snow || (cd ~/projects/snow && go build -o snow .)
+command -v snow || (cd ~/projects/snow && go build -o snow ./cmd/snow)
 ```
 
 Prefer `--json` whenever you parse, rank, or summarize results for the user. Run without `--json` only if you want the formatted table verbatim.

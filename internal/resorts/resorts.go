@@ -1,4 +1,4 @@
-package main
+package resorts
 
 import (
 	"context"
@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/DaniFdz/snow/internal/httpcache"
 )
 
 //go:embed resorts.json
@@ -72,7 +74,7 @@ func (r Resort) ResolveElevation(spec string) (int, error) {
 	}
 }
 
-func LoadResorts(path string) ([]Resort, error) {
+func Load(path string) ([]Resort, error) {
 	raw := embeddedResorts
 	if path != "" {
 		b, err := os.ReadFile(path)
@@ -81,14 +83,14 @@ func LoadResorts(path string) ([]Resort, error) {
 		}
 		raw = b
 	}
-	var resorts []Resort
-	if err := json.Unmarshal(raw, &resorts); err != nil {
+	var list []Resort
+	if err := json.Unmarshal(raw, &list); err != nil {
 		return nil, fmt.Errorf("parse resorts JSON: %w", err)
 	}
-	return resorts, nil
+	return list, nil
 }
 
-func FilterResorts(resorts []Resort, names []string, countries []string, region string) []Resort {
+func Filter(list []Resort, names []string, countries []string, region string) []Resort {
 	var out []Resort
 	countrySet := make(map[string]bool)
 	for _, c := range countries {
@@ -108,7 +110,7 @@ func FilterResorts(resorts []Resort, names []string, countries []string, region 
 	}
 	reg := strings.ToLower(strings.TrimSpace(region))
 
-	for _, r := range resorts {
+	for _, r := range list {
 		if len(countrySet) > 0 && !countrySet[strings.ToUpper(r.Country)] {
 			continue
 		}
@@ -161,7 +163,7 @@ var builtinPlaces = map[string]Place{
 	"andorra":       {Name: "Andorra la Vella", Lat: 42.5063, Lon: 1.5218},
 }
 
-func ResolveOrigin(ctx context.Context, client *HTTPClient, raw string) (Place, error) {
+func ResolveOrigin(ctx context.Context, client *httpcache.Client, raw string) (Place, error) {
 	q := strings.TrimSpace(raw)
 	if q == "" {
 		return Place{}, fmt.Errorf("origin is required")

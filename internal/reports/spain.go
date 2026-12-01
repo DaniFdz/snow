@@ -1,241 +1,27 @@
-package main
+package reports
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/DaniFdz/snow/internal/httpcache"
 )
 
-type ReportState string
-
-const (
-	StateNoReport ReportState = "no_report"
-	StateClosed   ReportState = "closed"
-	StateOpen     ReportState = "open"
-	StateError    ReportState = "error"
-
-	reportTTL = 30 * time.Minute
-)
-
-type OfficialReport struct {
-	Adapter      string      `json:"adapter"`
-	State        ReportState `json:"state"`
-	DepthBaseCM  *int        `json:"reported_depth_base_cm,omitempty"`
-	DepthTopCM   *int        `json:"reported_depth_top_cm,omitempty"`
-	OpenKM       *float64    `json:"open_km,omitempty"`
-	TotalKM      *float64    `json:"total_km,omitempty"`
-	OpenPistes   *int        `json:"open_pistes,omitempty"`
-	TotalPistes  *int        `json:"total_pistes,omitempty"`
-	OpenLifts    *int        `json:"open_lifts,omitempty"`
-	TotalLifts   *int        `json:"total_lifts,omitempty"`
-	RecentSnowCM *int        `json:"recent_snow_cm,omitempty"`
-	SnowQuality  string      `json:"snow_quality,omitempty"`
-	LastSnowDate string      `json:"last_snow_date,omitempty"`
-	UpdatedAt    string      `json:"updated_at,omitempty"`
-	Note         string      `json:"note,omitempty"`
-}
-
-func FetchOfficialReport(ctx context.Context, client *HTTPClient, r Resort) OfficialReport {
-	adapter := strings.ToLower(strings.TrimSpace(r.Report.Adapter))
-	if adapter == "" || adapter == "none" {
-		return OfficialReport{Adapter: "none", State: StateNoReport, Note: "no plain-HTTP feed"}
-	}
-
-	var (
-		rep OfficialReport
-		err error
-	)
-	switch adapter {
-	case "npy":
-		rep, err = fetchNPy(ctx, client, r.Report.ID)
-	case "pirineu365":
-		rep, err = fetchPirineu365(ctx, client, r.Report.ID)
-	case "baqueira":
-		rep, err = fetchBaqueira(ctx, client)
-	case "candanchu":
-		rep, err = fetchCandanchu(ctx, client)
-	case "astun":
-		rep, err = fetchAstun(ctx, client)
-	case "sierranevada":
-		rep, err = fetchSierraNevada(ctx, client)
-	case "aramon":
-		rep, err = fetchAramon(ctx, client, r.Report.ID)
-	case "grandvalira":
-		rep, err = fetchGrandvalira(ctx, client, r.Report.URL)
-	case "livigno":
-		rep, err = fetchLivigno(ctx, client, r.Report.URL)
-	case "bormio":
-		rep, err = fetchBormio(ctx, client, r.Report.URL)
-	default:
-		return OfficialReport{Adapter: adapter, State: StateNoReport, Note: "unknown adapter"}
-	}
-	if err != nil {
-		return OfficialReport{Adapter: adapter, State: StateError, Note: err.Error()}
-	}
-	rep.Adapter = adapter
-	return rep
-}
-
-func intPtr(v int) *int           { return &v }
-func floatPtr(v float64) *float64 { return &v }
-
-func parseOptInt(s string) *int {
-	s = strings.TrimSpace(s)
-	if s == "" || s == "-" || s == "—" {
-		return nil
-	}
-	v, err := strconv.Atoi(s)
-	if err != nil {
-		return nil
-	}
-	return &v
-}
-
-func parseOptFloat(s string) *float64 {
-	s = strings.TrimSpace(strings.ReplaceAll(s, ",", "."))
-	if s == "" || s == "-" || s == "—" {
-		return nil
-	}
-	v, err := strconv.ParseFloat(s, 64)
-	if err != nil {
-		return nil
-	}
-	return &v
-}
-
-func fetchNPy(ctx context.Context, client *HTTPClient, resortID string) (OfficialReport, error) {
-	u := "https://api.n-py.com/resorts/" + resortID
-	body, err := client.Get(ctx, u, map[string]string{"accept-version": "2"}, reportTTL)
-	if err != nil {
-		return OfficialReport{}, err
-	}
-	return parseNPy(body)
-}
-
-func parseNPy(body []byte) (OfficialReport, error) {
-	var raw struct {
-		OpeningStatus *bool `json:"openingStatus"`
-		UpdatedAt     int64 `json:"updatedAt"`
-		SnowInfo      []struct {
-			AltitudeInMeter int  `json:"altitudeInMeter"`
-			DepthInCm       *int `json:"depthInCm"`
-			LastSnowFall    *struct {
-				DepthInCm *int  `json:"depthInCm"`
-				Date      int64 `json:"date"`
-			} `json:"lastSnowFall"`
-		} `json:"snowInfo"`
-		Lifts *struct {
-			Overall *struct {
-				Total  int `json:"total"`
-				Opened int `json:"opened"`
-			} `json:"overall"`
-		} `json:"lifts"`
-		AlpineSkiTrails *struct {
-			Overall *struct {
-				Total  int `json:"total"`
-				Opened int `json:"opened"`
-			} `json:"overall"`
-			List []struct {
-				Status         string   `json:"status"`
-				LengthInMeters *float64 `json:"lengthInMeters"`
-			} `json:"list"`
-		} `json:"alpineSkiTrails"`
-	}
-	if err := json.Unmarshal(body, &raw); err != nil {
-		return OfficialReport{}, err
-	}
-	if raw.OpeningStatus == nil {
-		return OfficialReport{State: StateNoReport, Note: "missing openingStatus"}, nil
-	}
-	rep := OfficialReport{State: StateClosed}
-	if *raw.OpeningStatus {
-		rep.State = StateOpen
-	}
-	if raw.UpdatedAt > 0 {
-		rep.UpdatedAt = time.UnixMilli(raw.UpdatedAt).UTC().Format("2006-01-02 15:04Z")
-	}
-
-	lowAlt, highAlt := math.MaxInt, -1
-	var latestSnowMS int64
-	for _, s := range raw.SnowInfo {
-		if s.DepthInCm != nil {
-			if s.AltitudeInMeter < lowAlt {
-				lowAlt = s.AltitudeInMeter
-				rep.DepthBaseCM = intPtr(*s.DepthInCm)
-			}
-			if s.AltitudeInMeter > highAlt {
-				highAlt = s.AltitudeInMeter
-				rep.DepthTopCM = intPtr(*s.DepthInCm)
-			}
-		}
-		if s.LastSnowFall != nil && s.LastSnowFall.Date > 0 {
-			if s.LastSnowFall.Date > latestSnowMS {
-				latestSnowMS = s.LastSnowFall.Date
-				rep.LastSnowDate = time.UnixMilli(s.LastSnowFall.Date).UTC().Format("2006-01-02")
-				if s.LastSnowFall.DepthInCm != nil {
-					rep.RecentSnowCM = intPtr(*s.LastSnowFall.DepthInCm)
-				} else {
-					rep.RecentSnowCM = nil
-				}
-			} else if s.LastSnowFall.Date == latestSnowMS && s.LastSnowFall.DepthInCm != nil {
-				if rep.RecentSnowCM == nil || *s.LastSnowFall.DepthInCm > *rep.RecentSnowCM {
-					rep.RecentSnowCM = intPtr(*s.LastSnowFall.DepthInCm)
-				}
-			}
-		}
-	}
-	if raw.Lifts != nil && raw.Lifts.Overall != nil {
-		rep.OpenLifts = intPtr(raw.Lifts.Overall.Opened)
-		rep.TotalLifts = intPtr(raw.Lifts.Overall.Total)
-	}
-	if raw.AlpineSkiTrails != nil {
-		if raw.AlpineSkiTrails.Overall != nil {
-			rep.OpenPistes = intPtr(raw.AlpineSkiTrails.Overall.Opened)
-			rep.TotalPistes = intPtr(raw.AlpineSkiTrails.Overall.Total)
-		}
-		if len(raw.AlpineSkiTrails.List) > 0 {
-			openM, totalM := 0.0, 0.0
-			withLen, openTrails, openWithLen := 0, 0, 0
-			for _, tr := range raw.AlpineSkiTrails.List {
-				isOpen := strings.EqualFold(tr.Status, "OPEN")
-				if isOpen {
-					openTrails++
-				}
-				if tr.LengthInMeters != nil {
-					withLen++
-					totalM += *tr.LengthInMeters
-					if isOpen {
-						openWithLen++
-						openM += *tr.LengthInMeters
-					}
-				}
-			}
-			if (openTrails > 0 && openWithLen > 0) || (openTrails == 0 && withLen == len(raw.AlpineSkiTrails.List)) {
-				rep.OpenKM = floatPtr(round1(openM / 1000.0))
-			}
-			if withLen == len(raw.AlpineSkiTrails.List) && totalM > 0 {
-				rep.TotalKM = floatPtr(round1(totalM / 1000.0))
-			}
-		}
-	}
-	return rep, nil
-}
-
-func fetchPirineu365(ctx context.Context, client *HTTPClient, stationID string) (OfficialReport, error) {
+func fetchPirineu365(ctx context.Context, client *httpcache.Client, stationID string) (Report, error) {
 	u := fmt.Sprintf("https://api.pirineu365.cat/api/v1/web/stations/%s/report?days_offset=0&format=json&language=en", stationID)
 	body, err := client.Get(ctx, u, nil, reportTTL)
 	if err != nil {
-		return OfficialReport{}, err
+		return Report{}, err
 	}
 	return parsePirineu365(body)
 }
 
-func parsePirineu365(body []byte) (OfficialReport, error) {
+func parsePirineu365(body []byte) (Report, error) {
 	var raw struct {
 		Success bool `json:"success"`
 		Data    struct {
@@ -272,20 +58,20 @@ func parsePirineu365(body []byte) (OfficialReport, error) {
 		} `json:"data"`
 	}
 	if err := json.Unmarshal(body, &raw); err != nil {
-		return OfficialReport{}, err
+		return Report{}, err
 	}
 	if !raw.Success {
-		return OfficialReport{State: StateNoReport, Note: "api returned success=false"}, nil
+		return Report{State: StateNoReport, Note: "api returned success=false"}, nil
 	}
 	d := raw.Data
 	if d.IsWinter != nil && !*d.IsWinter {
-		return OfficialReport{State: StateNoReport, UpdatedAt: d.Updated, Note: "off-season (is_winter=false)"}, nil
+		return Report{State: StateNoReport, UpdatedAt: d.Updated, Note: "off-season (is_winter=false)"}, nil
 	}
 	status := strings.ToLower(strings.TrimSpace(d.OpenStatus))
 	if status == "" {
-		return OfficialReport{State: StateNoReport, UpdatedAt: d.Updated, Note: "empty open_status"}, nil
+		return Report{State: StateNoReport, UpdatedAt: d.Updated, Note: "empty open_status"}, nil
 	}
-	rep := OfficialReport{
+	rep := Report{
 		State:     StateClosed,
 		UpdatedAt: d.Updated,
 	}
@@ -324,10 +110,10 @@ const (
 	baqueiraTopSensorID  = "4bcafe10-722e-11ed-a14f-db76d78fe0ec" // Baciver
 )
 
-func fetchBaqueira(ctx context.Context, client *HTTPClient) (OfficialReport, error) {
+func fetchBaqueira(ctx context.Context, client *httpcache.Client) (Report, error) {
 	sumBody, err := client.Get(ctx, baqueiraSummaryURL, nil, reportTTL)
 	if err != nil {
-		return OfficialReport{}, err
+		return Report{}, err
 	}
 	var baseBody, topBody []byte
 	if b, err := client.Get(ctx, "https://www.baqueira.es/bb-content/headless/meteo/sensor/"+baqueiraBaseSensorID, nil, reportTTL); err == nil {
@@ -339,7 +125,7 @@ func fetchBaqueira(ctx context.Context, client *HTTPClient) (OfficialReport, err
 	return parseBaqueira(sumBody, baseBody, topBody)
 }
 
-func parseBaqueira(sumBody, baseSensorBody, topSensorBody []byte) (OfficialReport, error) {
+func parseBaqueira(sumBody, baseSensorBody, topSensorBody []byte) (Report, error) {
 	var sum struct {
 		Totals *struct {
 			Kilometros *struct {
@@ -357,13 +143,13 @@ func parseBaqueira(sumBody, baseSensorBody, topSensorBody []byte) (OfficialRepor
 		} `json:"totals"`
 	}
 	if err := json.Unmarshal(sumBody, &sum); err != nil {
-		return OfficialReport{}, err
+		return Report{}, err
 	}
 	if sum.Totals == nil || (sum.Totals.Kilometros == nil && sum.Totals.Pistas == nil && sum.Totals.Remontes == nil) {
-		return OfficialReport{State: StateNoReport, Note: "empty summary"}, nil
+		return Report{State: StateNoReport, Note: "empty summary"}, nil
 	}
 	t := sum.Totals
-	rep := OfficialReport{State: StateClosed}
+	rep := Report{State: StateClosed}
 	if t.Kilometros != nil {
 		if t.Kilometros.Open != nil {
 			rep.OpenKM = floatPtr(round1(*t.Kilometros.Open))
@@ -398,7 +184,7 @@ func parseBaqueira(sumBody, baseSensorBody, topSensorBody []byte) (OfficialRepor
 		}
 	}
 	if rep.OpenKM == nil && rep.OpenPistes == nil && rep.OpenLifts == nil {
-		return OfficialReport{State: StateNoReport, Note: "empty summary"}, nil
+		return Report{State: StateNoReport, Note: "empty summary"}, nil
 	}
 
 	parseSensor := func(b []byte) (depth *int, newSnow *int, quality string, updated string) {
@@ -447,15 +233,15 @@ func parseBaqueira(sumBody, baseSensorBody, topSensorBody []byte) (OfficialRepor
 	return rep, nil
 }
 
-func fetchCandanchu(ctx context.Context, client *HTTPClient) (OfficialReport, error) {
+func fetchCandanchu(ctx context.Context, client *httpcache.Client) (Report, error) {
 	body, err := client.Get(ctx, "https://candanchu.com/data/estado.json", nil, reportTTL)
 	if err != nil {
-		return OfficialReport{}, err
+		return Report{}, err
 	}
 	return parseCandanchu(body)
 }
 
-func parseCandanchu(body []byte) (OfficialReport, error) {
+func parseCandanchu(body []byte) (Report, error) {
 	var raw struct {
 		Estacion         string `json:"estacion"`
 		AperturaPrevista string `json:"apertura_prevista"`
@@ -475,13 +261,13 @@ func parseCandanchu(body []byte) (OfficialReport, error) {
 		} `json:"resumen"`
 	}
 	if err := json.Unmarshal(body, &raw); err != nil {
-		return OfficialReport{}, err
+		return Report{}, err
 	}
 	state := strings.ToLower(strings.TrimSpace(raw.Estacion))
 	if state == "" {
-		return OfficialReport{State: StateNoReport}, nil
+		return Report{State: StateNoReport}, nil
 	}
-	rep := OfficialReport{
+	rep := Report{
 		State:     StateClosed,
 		UpdatedAt: strings.TrimSpace(raw.Emitido),
 	}
@@ -503,15 +289,15 @@ func parseCandanchu(body []byte) (OfficialReport, error) {
 	return rep, nil
 }
 
-func fetchAstun(ctx context.Context, client *HTTPClient) (OfficialReport, error) {
+func fetchAstun(ctx context.Context, client *httpcache.Client) (Report, error) {
 	body, err := client.Get(ctx, "https://candanchu.com/api/parte", nil, reportTTL)
 	if err != nil {
-		return OfficialReport{}, err
+		return Report{}, err
 	}
 	return parseAstun(body)
 }
 
-func parseAstun(body []byte) (OfficialReport, error) {
+func parseAstun(body []byte) (Report, error) {
 	var raw struct {
 		Parte struct {
 			Astun struct {
@@ -554,13 +340,13 @@ func parseAstun(body []byte) (OfficialReport, error) {
 		} `json:"parte"`
 	}
 	if err := json.Unmarshal(body, &raw); err != nil {
-		return OfficialReport{}, err
+		return Report{}, err
 	}
 	r := raw.Parte.Astun.Resumen
 	if strings.TrimSpace(r.EstadoEstacion.ID) == "" && strings.TrimSpace(r.EstadoEstacion.Nombre) == "" {
-		return OfficialReport{State: StateNoReport}, nil
+		return Report{State: StateNoReport}, nil
 	}
-	rep := OfficialReport{
+	rep := Report{
 		State:     StateClosed,
 		UpdatedAt: strings.TrimSpace(r.Fecha.Parte),
 	}
@@ -587,15 +373,15 @@ func parseAstun(body []byte) (OfficialReport, error) {
 	return rep, nil
 }
 
-func fetchSierraNevada(ctx context.Context, client *HTTPClient) (OfficialReport, error) {
+func fetchSierraNevada(ctx context.Context, client *httpcache.Client) (Report, error) {
 	body, err := client.Get(ctx, "https://umb.sierranevada.es/umbraco/api/parte/previsiones", nil, reportTTL)
 	if err != nil {
-		return OfficialReport{}, err
+		return Report{}, err
 	}
 	return parseSierraNevada(body)
 }
 
-func parseSierraNevada(body []byte) (OfficialReport, error) {
+func parseSierraNevada(body []byte) (Report, error) {
 	var raw struct {
 		Partes []struct {
 			Name  string `json:"Name"`
@@ -626,10 +412,10 @@ func parseSierraNevada(body []byte) (OfficialReport, error) {
 		} `json:"Partes"`
 	}
 	if err := json.Unmarshal(body, &raw); err != nil {
-		return OfficialReport{}, err
+		return Report{}, err
 	}
 	if len(raw.Partes) == 0 {
-		return OfficialReport{State: StateNoReport, Note: "empty partes"}, nil
+		return Report{State: StateNoReport, Note: "empty partes"}, nil
 	}
 	chosenIdx := -1
 	for i, p := range raw.Partes {
@@ -639,14 +425,14 @@ func parseSierraNevada(body []byte) (OfficialReport, error) {
 		}
 	}
 	if chosenIdx < 0 {
-		return OfficialReport{State: StateNoReport, Note: "no live report (forecast only)"}, nil
+		return Report{State: StateNoReport, Note: "no live report (forecast only)"}, nil
 	}
 	pn := raw.Partes[chosenIdx].Parte.ParteNieve
 	estado := strings.TrimSpace(pn.EstadoEstacion)
 	if estado == "" {
-		return OfficialReport{State: StateNoReport, UpdatedAt: strings.TrimSpace(pn.General.Fecha + " " + pn.General.Hora), Note: "missing estadoestacion"}, nil
+		return Report{State: StateNoReport, UpdatedAt: strings.TrimSpace(pn.General.Fecha + " " + pn.General.Hora), Note: "missing estadoestacion"}, nil
 	}
-	rep := OfficialReport{
+	rep := Report{
 		State:     StateClosed,
 		UpdatedAt: strings.TrimSpace(pn.General.Fecha + " " + pn.General.Hora),
 	}
@@ -700,29 +486,19 @@ func parseDistanceKM(s string) *float64 {
 var (
 	reAramonStat   = regexp.MustCompile(`(?s)item-stats__value"[^>]*>([^<]*)</p>.*?item-stats__label"[^>]*>([^<]*)</p>`)
 	reAramonIssued = regexp.MustCompile(`Emitido a las [^<]+`)
-	reSVGBlock     = regexp.MustCompile(`(?s)<svg[^>]*>.*?</svg>`)
-	reGVBadge      = regexp.MustCompile(`(?s)aria-label="([^"]+)"[^>]*>\s*<span class="badge__internal-text">([^<]+)</span>`)
-	reGVLastUpdate = regexp.MustCompile(`Last update:\s*([^<]+)`)
-	reGVSlopes     = regexp.MustCompile(`(?s)<progress[^>]*id="slopes-progress"[^>]*>\s*(\d+)\s*/\s*(\d+)\s*</progress>`)
-	reGVFacilities = regexp.MustCompile(`(?s)<progress[^>]*id="facilities-progress"[^>]*>\s*(\d+)\s*/\s*(\d+)\s*</progress>`)
-	reLivignoRow   = regexp.MustCompile(`(?s)class="snow-data-row"[^>]*>.*?<p class="label"[^>]*>([^<]*)</p>.*?<p class="data"[^>]*>([^<]*)</p>`)
-	reBormioLifts  = regexp.MustCompile(`gp-impianti-counter"[^>]*>(\d+)\s*/\s*(\d+)<`)
-	reBormioRow    = regexp.MustCompile(`(?s)<tr[^>]*>\s*<td[^>]*>\s*#\d+\s*-\s*([^<]*?)</td>\s*<td[^>]*>\s*(\d+)\s*cm\s*</td>\s*<td[^>]*>\s*(\d+)\s*cm\s*</td>\s*<td[^>]*>\s*(\d+)\s*cm\s*</td>`)
-	reIntFirst     = regexp.MustCompile(`\d+`)
-	reFloatFirst   = regexp.MustCompile(`\d+(?:[.,]\d+)?`)
 )
 
-func fetchAramon(ctx context.Context, client *HTTPClient, slug string) (OfficialReport, error) {
+func fetchAramon(ctx context.Context, client *httpcache.Client, slug string) (Report, error) {
 	u := fmt.Sprintf("https://www.aramon.com/%s/partes/parteNieve", slug)
 	body, err := client.Get(ctx, u, nil, reportTTL)
 	if err != nil {
-		return OfficialReport{}, err
+		return Report{}, err
 	}
 	return parseAramon(string(body)), nil
 }
 
-func parseAramon(html string) OfficialReport {
-	rep := OfficialReport{State: StateNoReport}
+func parseAramon(html string) Report {
+	rep := Report{State: StateNoReport}
 	if m := reAramonIssued.FindString(html); m != "" {
 		rep.UpdatedAt = strings.TrimSpace(m)
 	}
@@ -774,165 +550,6 @@ func parseAramon(html string) OfficialReport {
 				rep.DepthBaseCM = minD
 				rep.DepthTopCM = maxD
 			}
-		}
-	}
-	return rep
-}
-
-func fetchGrandvalira(ctx context.Context, client *HTTPClient, pageURL string) (OfficialReport, error) {
-	body, err := client.Get(ctx, pageURL, nil, reportTTL)
-	if err != nil {
-		return OfficialReport{}, err
-	}
-	return parseGrandvalira(string(body)), nil
-}
-
-func parseGrandvalira(html string) OfficialReport {
-	clean := reSVGBlock.ReplaceAllString(html, "")
-	rep := OfficialReport{State: StateNoReport}
-	if m := reGVLastUpdate.FindStringSubmatch(clean); len(m) == 2 {
-		rep.UpdatedAt = strings.TrimSpace(m[1])
-	}
-
-	foundAny := false
-	for _, m := range reGVBadge.FindAllStringSubmatch(clean, -1) {
-		label := strings.ToLower(strings.TrimSpace(m[1]))
-		val := strings.TrimSpace(m[2])
-		switch {
-		case strings.Contains(label, "snow thickness"):
-			foundAny = true
-			nums := reIntFirst.FindAllString(val, 2)
-			if len(nums) == 2 {
-				rep.DepthBaseCM = parseOptInt(nums[0])
-				rep.DepthTopCM = parseOptInt(nums[1])
-			} else if len(nums) == 1 {
-				rep.DepthBaseCM = parseOptInt(nums[0])
-				rep.DepthTopCM = parseOptInt(nums[0])
-			}
-		case strings.Contains(label, "skiable kilometers"):
-			foundAny = true
-			parts := strings.Split(val, "/")
-			if len(parts) == 2 {
-				rep.OpenKM = parseOptFloat(parts[0])
-				rep.TotalKM = parseOptFloat(parts[1])
-			}
-		}
-	}
-	if m := reGVSlopes.FindStringSubmatch(clean); len(m) == 3 {
-		foundAny = true
-		rep.OpenPistes = parseOptInt(m[1])
-		rep.TotalPistes = parseOptInt(m[2])
-	}
-	if m := reGVFacilities.FindStringSubmatch(clean); len(m) == 3 {
-		foundAny = true
-		rep.OpenLifts = parseOptInt(m[1])
-		rep.TotalLifts = parseOptInt(m[2])
-	}
-	if !foundAny {
-		return rep
-	}
-	rep.State = StateClosed
-	if (rep.OpenKM != nil && *rep.OpenKM > 0) || (rep.OpenPistes != nil && *rep.OpenPistes > 0) {
-		rep.State = StateOpen
-	}
-	return rep
-}
-
-func fetchLivigno(ctx context.Context, client *HTTPClient, pageURL string) (OfficialReport, error) {
-	body, err := client.Get(ctx, pageURL, nil, reportTTL)
-	if err != nil {
-		return OfficialReport{}, err
-	}
-	return parseLivigno(string(body)), nil
-}
-
-func parseLivigno(html string) OfficialReport {
-	rep := OfficialReport{State: StateNoReport}
-	found := false
-	for _, m := range reLivignoRow.FindAllStringSubmatch(html, -1) {
-		label := strings.TrimSpace(m[1])
-		labelL := strings.ToLower(label)
-		val := strings.TrimSpace(m[2])
-		switch {
-		case strings.Contains(labelL, "snow in the village"):
-			found = true
-			if n := reIntFirst.FindString(val); n != "" {
-				rep.DepthBaseCM = parseOptInt(n)
-			}
-		case strings.Contains(labelL, "snow in altitude"):
-			found = true
-			if n := reIntFirst.FindString(val); n != "" {
-				rep.DepthTopCM = parseOptInt(n)
-			}
-		case strings.Contains(labelL, "last snowfall"):
-			found = true
-			if rest := strings.TrimSpace(strings.TrimPrefix(label, "Last snowfall")); rest != "" {
-				rep.LastSnowDate = rest
-			}
-		case strings.Contains(labelL, "fresh snow"):
-			if n := reIntFirst.FindString(val); n != "" {
-				rep.RecentSnowCM = parseOptInt(n)
-			}
-		case strings.Contains(labelL, "alpine skiing km"):
-			found = true
-			if n := reFloatFirst.FindString(val); n != "" {
-				rep.OpenKM = parseOptFloat(n)
-			}
-		}
-	}
-	if !found {
-		return rep
-	}
-	if rep.OpenKM != nil && *rep.OpenKM > 0 {
-		rep.State = StateOpen
-	} else {
-		rep.State = StateClosed
-	}
-	return rep
-}
-
-func fetchBormio(ctx context.Context, client *HTTPClient, pageURL string) (OfficialReport, error) {
-	body, err := client.Get(ctx, pageURL, nil, reportTTL)
-	if err != nil {
-		return OfficialReport{}, err
-	}
-	return parseBormio(string(body)), nil
-}
-
-func parseBormio(html string) OfficialReport {
-	rep := OfficialReport{State: StateNoReport}
-	m := reBormioLifts.FindStringSubmatch(html)
-	if len(m) == 3 {
-		rep.OpenLifts = parseOptInt(m[1])
-		rep.TotalLifts = parseOptInt(m[2])
-		if rep.OpenLifts != nil && *rep.OpenLifts > 0 {
-			rep.State = StateOpen
-		} else {
-			rep.State = StateClosed
-		}
-	}
-	// Limit to the first (current-season) snowfall table; archive tables follow below.
-	firstTable := html
-	if idx := strings.Index(html, "</table>"); idx > 0 {
-		firstTable = html[:idx]
-	}
-	for _, row := range reBormioRow.FindAllStringSubmatch(firstTable, -1) {
-		date := strings.TrimSpace(row[1])
-		if date == "" {
-			continue
-		}
-		top := parseOptInt(row[2])
-		mid := parseOptInt(row[3])
-		best := 0
-		if top != nil && *top > best {
-			best = *top
-		}
-		if mid != nil && *mid > best {
-			best = *mid
-		}
-		if best > 0 {
-			rep.LastSnowDate = date
-			rep.RecentSnowCM = intPtr(best)
 		}
 	}
 	return rep

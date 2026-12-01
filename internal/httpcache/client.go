@@ -1,4 +1,4 @@
-package main
+package httpcache
 
 import (
 	"context"
@@ -19,7 +19,7 @@ import (
 
 const defaultUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
-type HTTPClient struct {
+type Client struct {
 	http       *http.Client
 	cacheDir   string
 	noCache    bool
@@ -28,12 +28,12 @@ type HTTPClient struct {
 	lastReq    map[string]time.Time
 }
 
-func NewHTTPClient(noCache bool) *HTTPClient {
+func New(noCache bool) *Client {
 	cacheDir := ""
 	if base, err := os.UserCacheDir(); err == nil {
 		cacheDir = filepath.Join(base, "snow")
 	}
-	return &HTTPClient{
+	return &Client{
 		http:       &http.Client{Timeout: 45 * time.Second},
 		cacheDir:   cacheDir,
 		noCache:    noCache,
@@ -47,7 +47,7 @@ type cacheEntry struct {
 	Body      []byte    `json:"body"`
 }
 
-func (c *HTTPClient) cachePath(rawURL string, headers map[string]string) string {
+func (c *Client) cachePath(rawURL string, headers map[string]string) string {
 	var b strings.Builder
 	b.WriteString(rawURL)
 	if len(headers) > 0 {
@@ -67,7 +67,7 @@ func (c *HTTPClient) cachePath(rawURL string, headers map[string]string) string 
 	return filepath.Join(c.cacheDir, hex.EncodeToString(sum[:])+".json")
 }
 
-func (c *HTTPClient) waitForHost(ctx context.Context, host string) error {
+func (c *Client) waitForHost(ctx context.Context, host string) error {
 	spacing := c.minSpacing
 	if strings.Contains(host, "project-osrm.org") {
 		spacing = 1050 * time.Millisecond
@@ -101,7 +101,7 @@ func (c *HTTPClient) waitForHost(ctx context.Context, host string) error {
 	}
 }
 
-func (c *HTTPClient) Get(ctx context.Context, rawURL string, headers map[string]string, ttl time.Duration) ([]byte, error) {
+func (c *Client) Get(ctx context.Context, rawURL string, headers map[string]string, ttl time.Duration) ([]byte, error) {
 	p := ""
 	if !c.noCache && c.cacheDir != "" && ttl > 0 {
 		p = c.cachePath(rawURL, headers)

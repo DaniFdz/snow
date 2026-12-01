@@ -12,6 +12,12 @@ import (
 	"strings"
 	"text/tabwriter"
 	"time"
+
+	"github.com/DaniFdz/snow/internal/httpcache"
+	"github.com/DaniFdz/snow/internal/openmeteo"
+	"github.com/DaniFdz/snow/internal/osrm"
+	"github.com/DaniFdz/snow/internal/reports"
+	"github.com/DaniFdz/snow/internal/resorts"
 )
 
 func main() {
@@ -88,8 +94,8 @@ func registerCommonFlags(fs *flag.FlagSet) *commonFlags {
 	return cf
 }
 
-func loadFilteredResorts(cf *commonFlags, positional []string) ([]Resort, error) {
-	all, err := LoadResorts(cf.resorts)
+func loadFilteredResorts(cf *commonFlags, positional []string) ([]resorts.Resort, error) {
+	all, err := resorts.Load(cf.resorts)
 	if err != nil {
 		return nil, err
 	}
@@ -97,7 +103,7 @@ func loadFilteredResorts(cf *commonFlags, positional []string) ([]Resort, error)
 	if cf.country != "" {
 		countries = []string{cf.country}
 	}
-	filtered := FilterResorts(all, positional, countries, cf.region)
+	filtered := resorts.Filter(all, positional, countries, cf.region)
 	if len(filtered) == 0 {
 		return nil, fmt.Errorf("no resorts matched filters")
 	}
@@ -116,16 +122,16 @@ func runList(args []string, stdout io.Writer) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	resorts, err := loadFilteredResorts(cf, fs.Args())
+	list, err := loadFilteredResorts(cf, fs.Args())
 	if err != nil {
 		return err
 	}
 	if cf.asJSON {
-		return writeJSON(stdout, resorts)
+		return writeJSON(stdout, list)
 	}
 	tw := tabwriter.NewWriter(stdout, 0, 2, 2, ' ', 0)
 	fmt.Fprintln(tw, "ID\tNAME\tCOUNTRY\tREGION\tALT (BASE/MID/TOP)\tKM\tPASS\tREPORT")
-	for _, r := range resorts {
+	for _, r := range list {
 		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d/%d/%d m\t%d\t€%d\t%s\n",
 			r.ID, r.Name, r.Country, r.Region, r.AltBase, r.AltMid, r.AltTop, r.PisteKM, r.PassEUR, r.Report.Adapter)
 	}
@@ -133,10 +139,10 @@ func runList(args []string, stdout io.Writer) error {
 }
 
 type StatusRow struct {
-	Resort Resort          `json:"resort"`
-	Report OfficialReport  `json:"report"`
-	Recent *RecentSnowfall `json:"recent_snowfall,omitempty"`
-	Error  string          `json:"error,omitempty"`
+	Resort resorts.Resort            `json:"resort"`
+	Report reports.Report            `json:"report"`
+	Recent *openmeteo.RecentSnowfall `json:"recent_snowfall,omitempty"`
+	Error  string                    `json:"error,omitempty"`
 }
 
 func runStatus(ctx context.Context, args []string, stdout, stderr io.Writer) error {
@@ -146,25 +152,25 @@ func runStatus(ctx context.Context, args []string, stdout, stderr io.Writer) err
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	resorts, err := loadFilteredResorts(cf, fs.Args())
+	list, err := loadFilteredResorts(cf, fs.Args())
 	if err != nil {
 		return err
 	}
 	if !*noRecent {
-		if _, err := resorts[0].ResolveElevation(cf.elevation); err != nil {
+		if _, err := list[0].ResolveElevation(cf.elevation); err != nil {
 			return err
 		}
 	}
-	client := NewHTTPClient(cf.noCache)
-	rows := make([]StatusRow, 0, len(resorts))
-	for _, r := range resorts {
-		rep := FetchOfficialReport(ctx, client, r)
+	client := httpcache.New(cf.noCache)
+	rows := make([]StatusRow, 0, len(list))
+	for _, r := range list {
+		rep := reports.Fetch(ctx, client, r)
 		row := StatusRow{Resort: r, Report: rep}
 		if !*noRecent {
 			alt, err := r.ResolveElevation(cf.elevation)
 			if err != nil {
 				row.Error = err.Error()
-			} else if rec, err := FetchRecentSnowfall(ctx, client, r, alt); err == nil {
+			} else if rec, err := openmeteo.FetchRecentSnowfall(ctx, client, r, alt); err == nil {
 				row.Recent = rec
 			} else {
 				fmt.Fprintf(stderr, "warn: %s recent snowfall: %v\n", r.ID, err)
@@ -215,9 +221,9 @@ func runStatus(ctx context.Context, args []string, stdout, stderr io.Writer) err
 }
 
 type ForecastRow struct {
-	Resort   Resort            `json:"resort"`
-	Forecast *EnsembleForecast `json:"forecast,omitempty"`
-	Error    string            `json:"error,omitempty"`
+	Resort   resorts.Resort              `json:"resort"`
+	Forecast *openmeteo.EnsembleForecast `json:"forecast,omitempty"`
+	Error    string                      `json:"error,omitempty"`
 }
 
 func runForecast(ctx context.Context, args []string, stdout io.Writer) error {
@@ -233,23 +239,23 @@ func runForecast(ctx context.Context, args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	resorts, err := loadFilteredResorts(cf, fs.Args())
+	list, err := loadFilteredResorts(cf, fs.Args())
 	if err != nil {
 		return err
 	}
-	if _, err := resorts[0].ResolveElevation(cf.elevation); err != nil {
+	if _, err := list[0].ResolveElevation(cf.elevation); err != nil {
 		return err
 	}
 
-	client := NewHTTPClient(cf.noCache)
-	rows := make([]ForecastRow, 0, len(resorts))
-	for _, r := range resorts {
+	client := httpcache.New(cf.noCache)
+	rows := make([]ForecastRow, 0, len(list))
+	for _, r := range list {
 		alt, err := r.ResolveElevation(cf.elevation)
 		if err != nil {
 			rows = append(rows, ForecastRow{Resort: r, Error: err.Error()})
 			continue
 		}
-		fc, err := FetchEnsembleForecast(ctx, client, r, alt, startDate, endDate, includeDet)
+		fc, err := openmeteo.FetchEnsembleForecast(ctx, client, r, alt, startDate, endDate, includeDet)
 		if err != nil {
 			rows = append(rows, ForecastRow{Resort: r, Error: err.Error()})
 			continue
@@ -368,9 +374,9 @@ func resolveForecastWindow(fromStr, toStr string, days int, now time.Time) (stri
 }
 
 type ClimatologyRow struct {
-	Resort      Resort             `json:"resort"`
-	Climatology *ClimatologyResult `json:"climatology,omitempty"`
-	Error       string             `json:"error,omitempty"`
+	Resort      resorts.Resort               `json:"resort"`
+	Climatology *openmeteo.ClimatologyResult `json:"climatology,omitempty"`
+	Error       string                       `json:"error,omitempty"`
 }
 
 func runClimatology(ctx context.Context, args []string, stdout io.Writer) error {
@@ -389,22 +395,22 @@ func runClimatology(ctx context.Context, args []string, stdout io.Writer) error 
 	if err != nil {
 		return err
 	}
-	resorts, err := loadFilteredResorts(cf, fs.Args())
+	list, err := loadFilteredResorts(cf, fs.Args())
 	if err != nil {
 		return err
 	}
-	if _, err := resorts[0].ResolveElevation(cf.elevation); err != nil {
+	if _, err := list[0].ResolveElevation(cf.elevation); err != nil {
 		return err
 	}
-	client := NewHTTPClient(cf.noCache)
-	rows := make([]ClimatologyRow, 0, len(resorts))
-	for _, r := range resorts {
+	client := httpcache.New(cf.noCache)
+	rows := make([]ClimatologyRow, 0, len(list))
+	for _, r := range list {
 		alt, err := r.ResolveElevation(cf.elevation)
 		if err != nil {
 			rows = append(rows, ClimatologyRow{Resort: r, Error: err.Error()})
 			continue
 		}
-		clim, err := FetchClimatology(ctx, client, r, alt, startMMDD, endMMDD, startYear, endYear)
+		clim, err := openmeteo.FetchClimatology(ctx, client, r, alt, startMMDD, endMMDD, startYear, endYear)
 		if err != nil {
 			rows = append(rows, ClimatologyRow{Resort: r, Error: err.Error()})
 			continue
@@ -467,11 +473,11 @@ func parseYearSpan(spec string) (int, int, error) {
 }
 
 type CompareRow struct {
-	Resort   Resort            `json:"resort"`
-	Report   OfficialReport    `json:"report"`
-	Forecast *EnsembleForecast `json:"forecast,omitempty"`
-	Drive    *DrivingRoute     `json:"drive,omitempty"`
-	Error    string            `json:"error,omitempty"`
+	Resort   resorts.Resort              `json:"resort"`
+	Report   reports.Report              `json:"report"`
+	Forecast *openmeteo.EnsembleForecast `json:"forecast,omitempty"`
+	Drive    *osrm.Route                 `json:"drive,omitempty"`
+	Error    string                      `json:"error,omitempty"`
 }
 
 func runCompare(ctx context.Context, args []string, stdout, stderr io.Writer) error {
@@ -492,34 +498,34 @@ func runCompare(ctx context.Context, args []string, stdout, stderr io.Writer) er
 	if err != nil {
 		return err
 	}
-	resorts, err := loadFilteredResorts(cf, fs.Args())
+	list, err := loadFilteredResorts(cf, fs.Args())
 	if err != nil {
 		return err
 	}
-	if _, err := resorts[0].ResolveElevation(cf.elevation); err != nil {
+	if _, err := list[0].ResolveElevation(cf.elevation); err != nil {
 		return err
 	}
-	client := NewHTTPClient(cf.noCache)
-	place, err := ResolveOrigin(ctx, client, *origin)
+	client := httpcache.New(cf.noCache)
+	place, err := resorts.ResolveOrigin(ctx, client, *origin)
 	if err != nil {
 		return err
 	}
 
-	rows := make([]CompareRow, 0, len(resorts))
-	for _, r := range resorts {
-		rep := FetchOfficialReport(ctx, client, r)
+	rows := make([]CompareRow, 0, len(list))
+	for _, r := range list {
+		rep := reports.Fetch(ctx, client, r)
 		row := CompareRow{Resort: r, Report: rep}
 		alt, err := r.ResolveElevation(cf.elevation)
 		if err != nil {
 			row.Error = err.Error()
-		} else if fc, err := FetchEnsembleForecast(ctx, client, r, alt, startDate, endDate, includeDet); err == nil {
+		} else if fc, err := openmeteo.FetchEnsembleForecast(ctx, client, r, alt, startDate, endDate, includeDet); err == nil {
 			row.Forecast = fc
 		} else {
 			row.Error = err.Error()
 			fmt.Fprintf(stderr, "warn: %s forecast: %v\n", r.ID, err)
 		}
 		dLat, dLon := r.DrivingCoords()
-		if route, err := FetchDrivingRoute(ctx, client, place.Lat, place.Lon, dLat, dLon); err == nil {
+		if route, err := osrm.FetchRoute(ctx, client, place.Lat, place.Lon, dLat, dLon); err == nil {
 			row.Drive = route
 		} else {
 			fmt.Fprintf(stderr, "warn: %s route: %v\n", r.ID, err)
@@ -531,10 +537,10 @@ func runCompare(ctx context.Context, args []string, stdout, stderr io.Writer) er
 
 	if cf.asJSON {
 		return writeJSON(stdout, struct {
-			Origin    Place        `json:"origin"`
-			StartDate string       `json:"start_date"`
-			EndDate   string       `json:"end_date"`
-			Resorts   []CompareRow `json:"resorts"`
+			Origin    resorts.Place `json:"origin"`
+			StartDate string        `json:"start_date"`
+			EndDate   string        `json:"end_date"`
+			Resorts   []CompareRow  `json:"resorts"`
 		}{Origin: place, StartDate: startDate, EndDate: endDate, Resorts: rows})
 	}
 
@@ -611,7 +617,7 @@ func sortCompareRows(rows []CompareRow, by string) {
 	}
 }
 
-func fmtDepth(rep OfficialReport) string {
+func fmtDepth(rep reports.Report) string {
 	if rep.DepthBaseCM == nil && rep.DepthTopCM == nil {
 		return "—"
 	}
@@ -627,7 +633,7 @@ func fmtDepth(rep OfficialReport) string {
 	return fmt.Sprintf("%d", *rep.DepthBaseCM)
 }
 
-func fmtOpenKM(rep OfficialReport, catalogKM int) string {
+func fmtOpenKM(rep reports.Report, catalogKM int) string {
 	if rep.OpenKM == nil {
 		return "—"
 	}
@@ -641,7 +647,7 @@ func fmtOpenKM(rep OfficialReport, catalogKM int) string {
 	return fmt.Sprintf("%.1f", *rep.OpenKM)
 }
 
-func fmtLifts(rep OfficialReport) string {
+func fmtLifts(rep reports.Report) string {
 	if rep.OpenLifts == nil {
 		return "—"
 	}

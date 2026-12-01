@@ -4,26 +4,31 @@ Guide for coding agents working in the `snow` repository.
 
 ## Layout
 
-Flat `package main` Go CLI with zero external dependencies (Go standard library only). `resorts.json` is embedded into the binary via `//go:embed resorts.json` and can be overridden at runtime with `--resorts <path>`.
+Standard Go CLI layout (`cmd/snow` + `internal/...`) with zero external dependencies (Go standard library only). `internal/resorts/resorts.json` is embedded into the binary via `//go:embed resorts.json` and can be overridden at runtime with `--resorts <path>`.
 
-| File | Responsibility |
+| Path | Responsibility |
 | --- | --- |
-| `main.go` | CLI subcommand dispatch (`status`, `forecast`, `climatology`/`clim`, `compare`, `list`), flag parsing, table and JSON rendering |
-| `resorts.go` | `Resort` catalog loader, filtering, elevation resolution, origin geocoding (`builtinPlaces` + Open-Meteo geocoding) |
-| `resorts.json` | Resort metadata (coordinates, base/mid/top altitudes, piste km, pass price, timezone, official report adapter config) |
-| `httpcache.go` | Shared HTTP client with Chrome User-Agent, per-host pacing, error reason extraction, and atomic SHA-256 disk cache |
-| `openmeteo.go` | Open-Meteo ensemble (`ecmwf_ifs025`, `gfs025`), deterministic (`best_match`), recent 7-day snowfall, and ERA5 archive climatology |
-| `osrm.go` | OSRM free-flow driving distance and duration client |
-| `reports.go` | Normalized `OfficialReport` and plain-HTTP adapters (`npy`, `pirineu365`, `baqueira`, `candanchu`, `astun`, `sierranevada`, `aramon`, `grandvalira`, `livigno`, `bormio`) |
-| `openmeteo_test.go` | Unit tests for ensemble statistics, null-member rejection, disagreement detection, horizon rules, climatology bucketing, glacier guard |
-| `reports_test.go` | Fixture tests for official report adapters and state normalization |
+| `cmd/snow/main.go` | CLI subcommand dispatch (`status`, `forecast`, `climatology`/`clim`, `compare`, `list`), flag parsing, table and JSON rendering |
+| `cmd/snow/main_test.go` | Forecast window and horizon unit tests |
+| `internal/httpcache/client.go` | Shared HTTP client with Chrome User-Agent, per-host pacing, error reason extraction, and atomic SHA-256 disk cache |
+| `internal/resorts/resorts.go` | `Resort` catalog loader, filtering, elevation resolution, origin geocoding (`builtinPlaces` + Open-Meteo geocoding) |
+| `internal/resorts/resorts.json` | Embedded resort metadata (coordinates, base/mid/top altitudes, piste km, pass price, timezone, official report adapter config) |
+| `internal/openmeteo/openmeteo.go` | Open-Meteo ensemble (`ecmwf_ifs025`, `gfs025`), deterministic (`best_match`), recent 7-day snowfall, and ERA5 archive climatology |
+| `internal/openmeteo/openmeteo_test.go` | Unit tests for ensemble statistics, null-member rejection, disagreement detection, climatology bucketing, glacier guard |
+| `internal/osrm/osrm.go` | OSRM free-flow driving distance and duration client |
+| `internal/reports/reports.go` | Normalized `Report` type, `Fetch` dispatch, shared parsing helpers |
+| `internal/reports/spain.go` | Spanish resort adapters (`pirineu365`, `baqueira`, `candanchu`, `astun`, `sierranevada`, `aramon`) |
+| `internal/reports/andorra.go` | Andorra adapter (`grandvalira`, Ordino Arcalis, Pal Arinsal) |
+| `internal/reports/france.go` | French Pyrenees adapter (`npy`) |
+| `internal/reports/italy.go` | Italian Alps adapters (`livigno`, `bormio`) |
+| `internal/reports/reports_test.go` | Fixture tests for official report adapters and state normalization |
 | `SKILL.md` | Agent usage skill explaining how to run `snow` and interpret its output |
 
 ## Hard constraints
 
 1. **No browser in the CLI.** Every data source in Go code must be a plain HTTP request. Use a browser only during development to inspect network XHR calls and discover JSON endpoints, then hardcode those endpoints.
 2. **Keep zero third-party dependencies** in `go.mod` unless a task genuinely cannot be solved cleanly with the Go standard library.
-3. **Respect free upstream endpoints.** Keep per-host request spacing in `httpcache.go` (350 ms default, 1050 ms for `router.project-osrm.org`) and keep disk caching enabled by default. Cache writes must stay atomic (write temp file, then rename).
+3. **Respect free upstream endpoints.** Keep per-host request spacing in `internal/httpcache/client.go` (350 ms default, 1050 ms for `router.project-osrm.org`) and keep disk caching enabled by default. Cache writes must stay atomic (write temp file, then rename).
 4. **Update `SKILL.md` and `README.md`** whenever you add or change a command, flag, adapter, or JSON field.
 
 ## Data invariants (do not break)
@@ -33,10 +38,10 @@ Flat `package main` Go CLI with zero external dependencies (Go standard library 
 3. **Suppress deterministic snowfall past 7 days.** `resolveForecastWindow` returns `includeDet = true` only when the window ends within 7 days (today through today+6). Past 7 days, show ensemble distributions only (median, P>=10, P>=20, max).
 4. **Reject incomplete or all-null ensemble windows.** Do not sum `nil` hours as `0.0 cm`. `parseEnsembleResponse` requires every hour in the requested window to be non-null per member and checks full date-range coverage. GFS ensemble stops around day 10 and ECMWF around day 14; missing coverage must report the cutoff date or `SINGLE MODEL FAMILY ONLY`, never `0.0 cm`.
 5. **Do not average disagreeing model families.** `CheckModelAgreement` must flag `reliable: false` when ECMWF and GFS diverge sharply rather than averaging them.
-6. **Preserve four distinct official report states and null fields.** States are `open`, `closed`, `no_report`, and `error` (HTTP/transport failure). Numeric fields on `OfficialReport` are pointers (`*int`, `*float64`); empty upstream strings or hidden fields stay `nil`, never coerced to `0`.
+6. **Preserve four distinct official report states and null fields.** States are `open`, `closed`, `no_report`, and `error` (HTTP/transport failure). Numeric fields on `reports.Report` are pointers (`*int`, `*float64`); empty upstream strings or hidden fields stay `nil`, never coerced to `0`.
 7. **Climatology bucketing and glacier guard.** For Dec-Jan wrap windows (`startMMDD > endMMDD`), group by winter season (December of year Y with January of year Y+1) and drop partial boundary seasons. Clamp archive `end_date` to today so asking for the current year does not HTTP 400. Flag means above 300 cm as `suspect` (ERA5 glacier cells such as Chamonix).
 
-## Known upstream quirks in `reports.go`
+## Known upstream quirks in `internal/reports/`
 
 - **N'Py (`api.n-py.com/resorts/{id}`):** Requires header `accept-version: 2`. `lifts.overall` can be `null` (Peyragudes). `alpineSkiTrails.list[].lengthInMeters` can be `null` (Cauterets has none, Tourmalet is partial); only emit `TotalKM` when every trail has a length so catalog `piste_km` stays intact. Break `lastSnowFall.date` ties by taking the maximum depth across sectors.
 - **Pirineu365 (`api.pirineu365.cat`):** Check `is_winter` (false in summer means `no_report`), treat empty `open_status` as `no_report` even when `is_active` is true, and gate numeric fields strictly on each block's `display` boolean.
@@ -51,9 +56,9 @@ Flat `package main` Go CLI with zero external dependencies (Go standard library 
 
 ## Adding a resort or report adapter
 
-1. Add the resort entry to `resorts.json` with accurate coordinates, `alt_base`, `alt_mid` (typically 1900-2400 m for Pyrenees/Alps), `alt_top`, `piste_km`, `pass_eur`, `timezone`, and `report`. Add `drive_lat`/`drive_lon` if road parking differs from the mountain point.
+1. Add the resort entry to `internal/resorts/resorts.json` with accurate coordinates, `alt_base`, `alt_mid` (typically 1900-2400 m for Pyrenees/Alps), `alt_top`, `piste_km`, `pass_eur`, `timezone`, and `report`. Add `drive_lat`/`drive_lon` if road parking differs from the mountain point.
 2. For a new aggregator, inspect its network XHR traffic in a browser during development to locate a plain-HTTP JSON or server-rendered endpoint.
-3. Implement `fetch<Name>` and a pure `parse<Name>` function in `reports.go`, wire it in `FetchOfficialReport`, and add fixture tests in `reports_test.go` covering open, closed, pre-season empty, and malformed payloads.
+3. Implement `fetch<Name>` and a pure `parse<Name>` function in the matching country file under `internal/reports/`, wire it in `reports.Fetch` (`internal/reports/reports.go`), and add fixture tests in `internal/reports/reports_test.go` covering open, closed, pre-season empty, and malformed payloads.
 4. Run a live smoke test with `./snow status --no-cache <resort-id>`.
 
 ## Build and verification
@@ -62,7 +67,7 @@ Flat `package main` Go CLI with zero external dependencies (Go standard library 
 gofmt -w .
 go vet ./...
 go test -race -count=1 ./...
-go build -o snow .
+go build -o snow ./cmd/snow
 ```
 
 Run a quick live check against real endpoints after changing any parser or Open-Meteo logic:
