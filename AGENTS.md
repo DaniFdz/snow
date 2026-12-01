@@ -39,10 +39,11 @@ Standard Go CLI layout (`cmd/snow` + `internal/...`) with zero external dependen
    ```
 
    `main` has branch protection that requires a PR and the `test` check and blocks force pushes and deletions, admins included. Run `sh scripts/install-hooks.sh` once per checkout so the tracked `.githooks/pre-push` fails before the network with the same message.
-2. **No browser in the CLI.** Every data source in Go code must be a plain HTTP request. Use a browser only during development to inspect network XHR calls and discover JSON endpoints, then hardcode those endpoints.
-3. **Keep zero third-party dependencies** in `go.mod` unless a task genuinely cannot be solved cleanly with the Go standard library.
-4. **Respect free upstream endpoints.** Keep per-host request spacing in `internal/httpcache/client.go` (350 ms default, 1050 ms for `router.project-osrm.org`) and keep disk caching enabled by default. Cache writes must stay atomic (write temp file, then rename).
-5. **Always update `skills/snow/SKILL.md` (and `README.md`) in the same change** whenever you update anything in the CLI: commands, flags, defaults, output or JSON fields, resort catalog behavior, report adapters, or data interpretation rules. `snow skill` prints this file from the binary. Do not maintain a second copy.
+2. **An agent merges only after the operator confirms that PR.** Open the PR, report it, and stop. The confirmation is the `merge-approved` label on that PR: merge once it is there, and never add it yourself, because putting it on under the operator's name is the exact mistake it exists to prevent. Never enable auto-merge, never mark a draft ready, and never push a tag. A confirmation covers the PR it is on and expires with it: "create a PR and merge" for one change does not authorize the next one, and nothing is confirmed until the label is on the PR.
+3. **No browser in the CLI.** Every data source in Go code must be a plain HTTP request. Use a browser only during development to inspect network XHR calls and discover JSON endpoints, then hardcode those endpoints.
+4. **Keep zero third-party dependencies** in `go.mod` unless a task genuinely cannot be solved cleanly with the Go standard library.
+5. **Respect free upstream endpoints.** Keep per-host request spacing in `internal/httpcache/client.go` (350 ms default, 1050 ms for `router.project-osrm.org`) and keep disk caching enabled by default. Cache writes must stay atomic (write temp file, then rename).
+6. **Always update `skills/snow/SKILL.md` (and `README.md`) in the same change** whenever you update anything in the CLI: commands, flags, defaults, output or JSON fields, resort catalog behavior, report adapters, or data interpretation rules. `snow skill` prints this file from the binary. Do not maintain a second copy.
 
 ## Data invariants (do not break)
 
@@ -109,6 +110,7 @@ A rule an agent can break with nothing failing is not a rule. Each constraint ab
 | Rule | Enforced by |
 | --- | --- |
 | Every change to `main` lands through a pull request | GitHub branch protection on `main` (PR required, `test` required, force pushes and deletions blocked, admins included); `.githooks/pre-push` fails locally after `sh scripts/install-hooks.sh`; `scripts/check-pr-merge.sh` reddens the `pr-only` job on `main` |
+| Merge only after the operator adds `merge-approved` to that PR | The `merge-approval` CI job fails any PR without the label and `main` requires that check, admins included, so nothing merges without the confirmation on it. Nothing stops an agent from adding the label under the operator's account, so the half that matters is `review only`: never add it yourself |
 | Always pass `elevation` to Open-Meteo | `FetchEnsembleModel`, `FetchDeterministicWindow`, `FetchRecentSnowfall`, and `FetchClimatology` reject `altM <= 0`, and `internal/openmeteo/openmeteo_test.go` covers it |
 | Never label model `snow_depth` as piste depth | `review only`: keep the `CellDepthMedianCM` / `CELL DEPTH*` names |
 | Suppress deterministic snowfall past 7 days | `resolveForecastWindow` and the forecast-window tests in `cmd/snow` |
