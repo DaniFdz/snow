@@ -1,0 +1,120 @@
+<!doctype html>
+<!-- GitHub social preview, 1280x640. Rendered by render.mjs; __ART__ and /*__FONTS__*/ are injected. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>snow — social preview</title>
+<style>
+/*__FONTS__*/
+:root {
+  --ink: #eef6ff;
+  --body: #c2d6e8;
+  --muted: #8eabc4;
+  --gold: #f5b877;
+  --ice: #93d8fb;
+  --green: #7fe3ab;
+  --warn: #ffb08a;
+  --mono: "JetBrains Mono", ui-monospace, monospace;
+  --sans: "Inter", system-ui, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1280px; height: 640px; overflow: hidden; }
+body { background: #06121c; font-family: var(--sans); color: var(--ink); }
+
+.stage { position: relative; width: 1280px; height: 640px; overflow: hidden; }
+.art {
+  position: absolute; inset: 0;
+  background-image: url("__ART__");
+  background-size: cover; background-position: 62% 46%;
+}
+/* Left scrim carries the type; the right third stays photographic. */
+.scrim {
+  position: absolute; inset: 0;
+  background:
+    linear-gradient(94deg,
+      rgba(4,12,20,.965) 0%,
+      rgba(4,12,20,.945) 30%,
+      rgba(4,12,20,.86) 47%,
+      rgba(4,12,20,.46) 63%,
+      rgba(4,12,20,.08) 82%,
+      rgba(4,12,20,0) 100%),
+    linear-gradient(0deg, rgba(4,12,20,.62) 0%, rgba(4,12,20,0) 42%),
+    linear-gradient(180deg, rgba(4,12,20,.45) 0%, rgba(4,12,20,0) 30%);
+}
+.content { position: relative; height: 100%; padding: 58px 64px 54px; display: flex; flex-direction: column; justify-content: center; }
+
+.eyebrow {
+  font-family: var(--mono); font-size: 11.5px; font-weight: 400;
+  letter-spacing: .2em; text-transform: uppercase; color: var(--muted);
+  display: flex; align-items: center; gap: 10px;
+}
+.eyebrow .dot { width: 5px; height: 5px; border-radius: 50%; background: var(--ice); box-shadow: 0 0 9px var(--ice); }
+
+.wordmark {
+  margin-top: 12px;
+  font-size: 104px; font-weight: 800; letter-spacing: -.055em; line-height: .92;
+  display: flex; align-items: baseline; gap: 16px;
+}
+.wordmark .sub {
+  font-family: var(--mono); font-size: 13px; font-weight: 400; letter-spacing: .02em;
+  color: var(--muted); transform: translateY(-6px);
+}
+.tagline {
+  margin-top: 16px; max-width: 680px;
+  font-size: 20px; font-weight: 400; line-height: 1.45; color: var(--body);
+  letter-spacing: -.005em; text-wrap: pretty;
+}
+.tagline b { color: var(--ink); font-weight: 600; }
+
+.term {
+  margin-top: 24px; max-width: 640px;
+  background: rgba(3,10,17,.94);
+  border: 1px solid rgba(147,216,251,.2);
+  border-radius: 12px;
+  padding: 14px 18px 15px;
+  box-shadow: 0 18px 40px -18px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.05);
+  backdrop-filter: blur(3px);
+}
+.term .cmd {
+  font-family: var(--mono); font-size: 12px; color: var(--muted);
+  display: flex; align-items: center; gap: 8px; margin-bottom: 9px;
+}
+.term .cmd .p { color: var(--gold); font-weight: 700; }
+.term .cmd .a { color: var(--ice); }
+.term pre {
+  font-family: var(--mono); font-size: 10.6px; line-height: 1.7; color: var(--body);
+  white-space: pre; letter-spacing: -.1px;
+}
+.term pre .h { color: #7d99b1; }
+.term pre .open { color: var(--green); font-weight: 700; }
+.term pre .closed { color: var(--warn); }
+.note {
+  margin-top: 10px; font-family: var(--mono); font-size: 9.6px; line-height: 1.5;
+  color: #7794ab; max-width: 640px;
+}
+.foot {
+  position: absolute; left: 64px; bottom: 26px;
+  font-family: var(--mono); font-size: 11px; color: #8aa7bd; letter-spacing: .01em;
+}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="art"></div>
+  <div class="scrim"></div>
+  <div class="content">
+    <div class="eyebrow"><span class="dot"></span>Go CLI · no browser · no API keys</div>
+    <div class="wordmark"><span>snow</span><span class="sub">snow-cli</span></div>
+    <div class="tagline">Ski-station snow reports, <b>ensemble snowfall probabilities</b>, 15 years of ERA5 baseline and drive times — straight from the terminal.</div>
+    <div class="term">
+      <div class="cmd"><span class="p">$</span> <span class="a">snow status baqueira luz-ardiden</span></div>
+<pre><span class="h">RESORT              STATE   DEPTH (cm)  OPEN KM  LIFTS  7D SNOW*  UPDATED / NOTE</span>
+Baqueira-Beret      <span class="closed">closed</span>  —           0.0/175  0/36   10.0 cm   2026-12-01 17:05Z
+Luz Ardiden         <span class="open">open</span>    30-40       3.0/60   2/9    12.3 cm   2026-12-01 17:15Z</pre>
+    </div>
+    <div class="note">*7D SNOW = Open-Meteo model snowfall at resort elevation, last 7 complete days — not measured piste depth.</div>
+  </div>
+  <div class="foot">github.com/DaniFdz/snow-cli</div>
+</div>
+</body>
+</html>

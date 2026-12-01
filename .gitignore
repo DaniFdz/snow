@@ -1,2 +1,6 @@
 /snow
 .DS_Store
+
+# fetched at render time; see assets/build/README.md
+assets/build/fonts/
+assets/art/candidates/
