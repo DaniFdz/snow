@@ -13,11 +13,32 @@ description: >
 
 `snow` queries official ski-resort reports, Open-Meteo ensemble/deterministic/ERA5 APIs, and OSRM driving routes over plain HTTP with local disk caching and no API keys.
 
+Install this skill with `npx skills add DaniFdz/snow --skill snow`.
+
 ## Installing and running
 
-Verify that `snow` is installed and available (`snow --version`). If it is not, install it from `github.com/DaniFdz/snow` (for example via `curl -fsSL https://raw.githubusercontent.com/DaniFdz/snow/main/scripts/install.sh | sh` or `go install`).
+Verify that `snow` is installed and available (`snow --version`). If it is not, install it from `github.com/DaniFdz/snow` with `curl -fsSL https://raw.githubusercontent.com/DaniFdz/snow/main/scripts/install.sh | sh`, with `go install github.com/DaniFdz/snow/cmd/snow@latest`, or with `go build -o snow ./cmd/snow` in a checkout.
 
-Prefer `--json` whenever you parse, rank, or summarize results for the user. Run without `--json` only if you want the formatted table verbatim.
+`snow skill` prints this file as Markdown from the binary, so it works offline and in any directory.
+
+Use `--json` on data commands when you parse, rank, or summarize results. Omit it for formatted tables.
+
+## Where flags go
+
+Every command accepts its flags before the command name or among the resort names:
+
+```sh
+snow --json forecast --days 7 baqueira
+snow forecast baqueira --days 7 formigal --json
+```
+
+A flag that takes a value consumes exactly one following argument unless you write `=`, even when that argument looks like a command or another flag. Write boolean flags as `--json`, `--json=true`, or `--json=false`, not `--json false`. The last setting wins. A standalone `--` ends flag parsing.
+
+## Help and errors
+
+`snow --help` lists the commands. Use `snow <command> --help` for the command's flags, defaults, and an example. Help is text even when `--json` is set.
+
+When a command fails in JSON mode, `snow` writes one `{"error":"..."}` object to stdout and exits 1, with no usage text on stderr. This covers arguments that fail before the `--json` flag is read and unknown command names. Without JSON mode, errors go to stderr.
 
 ## Commands
 
@@ -69,7 +90,15 @@ snow compare --json --from Barcelona --start 2026-12-05 --end 2026-12-08 --sort 
 snow compare --json --from 43.3183,-1.9812 --sort price formigal candanchu baqueira
 ```
 
-Combines official status, ensemble forecast, lift-pass price, and OSRM free-flow driving distance/duration. `--sort` accepts `snow` (default), `drive`, `open`, or `price`.
+Combines official status, ensemble forecast, lift-pass price, and OSRM free-flow driving distance and duration. `--sort` accepts `snow` (default), `drive`, `open`, or `price`.
+
+### 6. Print this skill
+
+```sh
+snow skill
+```
+
+Prints the canonical skill Markdown even without a checkout. `--json` changes only how `snow skill` prints errors.
 
 ### Common flags
 
@@ -78,7 +107,7 @@ Combines official status, ensemble forecast, lift-pass price, and OSRM free-flow
 - `--elevation base|mid|top|<meters>`: altitude sent to Open-Meteo (default `mid`).
 - `--resorts <path>`: override the embedded `resorts.json` catalog (useful for testing or adding worldwide resorts).
 - `--no-cache`: force fresh HTTP requests (default cache TTLs: 30m reports, 2-3h forecasts, 30d climatology, 90d OSRM).
-- `--json`: structured JSON output.
+- `--json`: structured output.
 
 ## How to interpret the output (mandatory rules)
 

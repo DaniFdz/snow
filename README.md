@@ -23,6 +23,16 @@ Or build locally:
 go build -o snow ./cmd/snow
 ```
 
+## Agent skill
+
+The canonical agent skill is `skills/snow/SKILL.md`. It is embedded in the binary and printed by `snow skill`, so the Markdown works offline and in any directory.
+
+Install it for an agent with the skills CLI:
+
+```sh
+npx skills add DaniFdz/snow --skill snow
+```
+
 ## Commands
 
 ```sh
@@ -43,9 +53,26 @@ go build -o snow ./cmd/snow
 
 # List configured resorts
 ./snow list
+
+# Print the embedded agent skill
+./snow skill
 ```
 
-Every command supports `--json`, `--elevation base|mid|top|<meters>`, `--resorts <path>`, `--country`, `--region`, and `--no-cache`.
+## Flags
+
+Data commands accept `--json`, `--elevation base|mid|top|<meters>` (default `mid`), `--resorts <path>`, `--country`, `--region`, and `--no-cache`. `snow skill` always prints Markdown and accepts `--json` for errors only.
+
+| Command | Flags beyond the common set |
+| --- | --- |
+| `status` | `--no-recent` |
+| `forecast` | `--days` (default 7, max 16), `--from`, `--to` |
+| `climatology` / `clim` | `--window` (default: next 10 days), `--years` (default `2015..2025`) |
+| `compare` | `--from` (required city or `lat,lon`), `--days` (default 7), `--start`, `--end`, `--sort snow\|drive\|open\|price` (default `snow`) |
+| `list` | none |
+
+Flags can go before the command name or among the resort names, so `snow --json status baqueira` and `snow status baqueira --json` both work. A flag that takes a value consumes exactly one following argument unless you use `=`, even when that argument looks like a command or another flag. Write boolean flags as `--json`, `--json=true`, or `--json=false`, not `--json false`. The last setting wins. A standalone `--` ends flag parsing.
+
+`snow --help` lists the commands, and each command has its own `--help` with its usage, applicable flags, defaults, and a runnable example. Help is a successful text response even when `--json` is set. When a command fails in JSON mode, `snow` writes one `{"error":"..."}` object to stdout and exits 1; without JSON mode the error goes to stderr.
 
 ## Data sources and safeguards
 
@@ -54,5 +81,5 @@ Every command supports `--json`, `--elevation base|mid|top|<meters>`, `--resorts
 - **Model snow depth warning.** Open-Meteo `snow_depth` ignores the `elevation` parameter and reflects the coarse grid cell. `snow` labels it as grid-cell depth, never piste depth.
 - **Climatology.** `archive-api.open-meteo.com/v1/archive` (`snow_depth_mean`, 2015-2025) in one request per resort. Flags means above 300 cm as suspect ERA5 glacier cells.
 - **Driving routes.** `router.project-osrm.org/route/v1/driving` (rate-limited to ~1 req/s). Always labeled as free-flow time with no traffic or tolls.
-- **Official snow reports.** Plain-HTTP adapters normalized to three states (`open`, `closed`, `no_report`) with missing values left null instead of coerced to zero: N'Py (`api.n-py.com`), Pirineu365 (`api.pirineu365.cat`), Baqueira-Beret (`baqueira.es/bb-content/headless`), Candanchu (`candanchu.com/data/estado.json`), Astun (`candanchu.com/api/parte`), Sierra Nevada (`umb.sierranevada.es`), Aramon, Grandvalira/Ordino/Pal, Livigno, and Bormio.
+- **Official snow reports.** Plain-HTTP adapters normalized to four states (`open`, `closed`, `no_report`, `error`) with missing values left null instead of coerced to zero: N'Py (`api.n-py.com`), Pirineu365 (`api.pirineu365.cat`), Baqueira-Beret (`baqueira.es/bb-content/headless`), Candanchu (`candanchu.com/data/estado.json`), Astun (`candanchu.com/api/parte`), Sierra Nevada (`umb.sierranevada.es`), Aramon, Grandvalira/Ordino/Pal, Livigno, and Bormio.
 - **Disk cache.** Responses cache under the OS user cache directory (`snow/`) with per-source TTLs (30 minutes for live reports, 2-3 hours for forecasts, 30 days for archive climatology, 90 days for OSRM routes).

@@ -8,8 +8,9 @@ Standard Go CLI layout (`cmd/snow` + `internal/...`) with zero external dependen
 
 | Path | Responsibility |
 | --- | --- |
-| `cmd/snow/main.go` | CLI subcommand dispatch (`status`, `forecast`, `climatology`/`clim`, `compare`, `list`), flag parsing, table and JSON rendering |
-| `cmd/snow/main_test.go` | Forecast window and horizon unit tests |
+| `cmd/snow/cli.go` | Subcommand dispatch, flag parsing, help and command-level errors |
+| `cmd/snow/main.go` | CLI entry point, resort queries, and table and JSON results |
+| `cmd/snow/*_test.go` | CLI behavior and forecast window tests |
 | `internal/httpcache/client.go` | Shared HTTP client with Chrome User-Agent, per-host pacing, error reason extraction, and atomic SHA-256 disk cache |
 | `internal/resorts/resorts.go` | `Resort` catalog loader, filtering, elevation resolution, origin geocoding (`builtinPlaces` + Open-Meteo geocoding) |
 | `internal/resorts/resorts.json` | Embedded resort metadata (coordinates, base/mid/top altitudes, piste km, pass price, timezone, official report adapter config) |
@@ -24,14 +25,15 @@ Standard Go CLI layout (`cmd/snow` + `internal/...`) with zero external dependen
 | `internal/reports/reports_test.go` | Fixture tests for official report adapters and state normalization |
 | `scripts/install.sh` | POSIX installer fetching the latest GitHub Release tarball + `checksums.txt` into `~/.local/bin` (`SNOW_INSTALL_DIR`) |
 | `.github/workflows/release.yml` | Builds `linux`/`darwin` `amd64`/`arm64` tarballs + `checksums.txt` and publishes a GitHub Release on `v*` tags |
-| `SKILL.md` | Agent usage skill explaining how to run `snow` and interpret its output |
+| `skills/snow/SKILL.md` | Canonical agent skill explaining how to run `snow` and interpret its output |
+| `skills/snow/skill.go` | Embeds the canonical Markdown for `snow skill` |
 
 ## Hard constraints
 
 1. **No browser in the CLI.** Every data source in Go code must be a plain HTTP request. Use a browser only during development to inspect network XHR calls and discover JSON endpoints, then hardcode those endpoints.
 2. **Keep zero third-party dependencies** in `go.mod` unless a task genuinely cannot be solved cleanly with the Go standard library.
 3. **Respect free upstream endpoints.** Keep per-host request spacing in `internal/httpcache/client.go` (350 ms default, 1050 ms for `router.project-osrm.org`) and keep disk caching enabled by default. Cache writes must stay atomic (write temp file, then rename).
-4. **Always update `SKILL.md` (and `README.md`) in the same change** whenever you update anything in the CLI: commands, flags, defaults, output or JSON fields, resort catalog behavior, report adapters, or data interpretation rules. Never ship a change that leaves `SKILL.md` out of date.
+4. **Always update `skills/snow/SKILL.md` (and `README.md`) in the same change** whenever you update anything in the CLI: commands, flags, defaults, output or JSON fields, resort catalog behavior, report adapters, or data interpretation rules. `snow skill` prints this file from the binary. Do not maintain a second copy.
 
 ## Data invariants (do not break)
 
