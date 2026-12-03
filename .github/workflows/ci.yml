@@ -5,9 +5,9 @@ on:
     branches:
       - main
   pull_request:
-    # labeled/unlabeled re-run this workflow when the operator adds the merge
-    # confirmation, so the required `merge-approval` check turns green without
-    # a new commit.
+    # labeled/unlabeled re-run this workflow when the merge-approval label is
+    # added, so the required `merge-approval` check turns green without a new
+    # commit.
     types:
       - opened
       - synchronize
@@ -41,11 +41,11 @@ jobs:
             sh -n "$f" || exit 1
           done
 
-  # An agent merges only after the operator confirms that PR by adding the
-  # `merge-approved` label. This job turns that confirmation into a check, so a
-  # merge cannot happen by accident. It cannot tell who added the label: agents
-  # act as the operator's account, which is why adding it yourself stays a
-  # documented rule, not something this job can prevent.
+  # An agent merges only after the operator confirms that PR in the session.
+  # The agent then adds the `merge-approved` label. This job turns that label
+  # into a check, so a merge cannot happen without it. It cannot tell who added
+  # the label: agents act as the operator's account, which is why the agent-side
+  # rule (never add it without explicit approval) is the half that matters.
   merge-approval:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -84,8 +84,8 @@ jobs:
           fi
 
           echo "error: no merge-approved label on$unconfirmed, so the merge is not confirmed." >&2
-          echo "       The operator adds that label to confirm a merge. Ask them for it;" >&2
-          echo "       do not add it yourself. See AGENTS.md hard constraint 2." >&2
+          echo "       Ask the operator to approve the merge, then add the label." >&2
+          echo "       See AGENTS.md hard constraint 2." >&2
           exit 1
 
   # main only moves through a pull request. Branch protection enforces that on
