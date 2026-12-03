@@ -22,6 +22,9 @@ Standard Go CLI layout (`cmd/snow` + `internal/...`) with zero external dependen
 | `internal/reports/andorra.go` | Andorra adapter (`grandvalira`, Ordino Arcalis, Pal Arinsal) |
 | `internal/reports/france.go` | French Pyrenees adapter (`npy`) |
 | `internal/reports/italy.go` | Italian Alps adapters (`livigno`, `bormio`) |
+| `internal/reports/lumiplan.go` | Lumiplan bulletin adapter (`lumiplan`: Tignes, Chamonix, Les Angles) |
+| `internal/reports/altiservice.go` | Altiservice snow page adapter (`altiservice`: Font-Romeu, Saint-Lary) |
+| `internal/reports/aten.go` | ATEN live-domain page adapter (`aten`: Alpe d'Huez) |
 | `internal/reports/reports_test.go` | Fixture tests for official report adapters and state normalization |
 | `scripts/install.sh` | POSIX installer fetching the latest GitHub Release tarball + `checksums.txt` into `~/.local/bin` (`SNOW_INSTALL_DIR`) |
 | `.github/workflows/release.yml` | Builds `linux`/`darwin` `amd64`/`arm64` tarballs + `checksums.txt` and publishes a GitHub Release on `v*` tags |
@@ -55,6 +58,7 @@ Standard Go CLI layout (`cmd/snow` + `internal/...`) with zero external dependen
 5. **Do not average disagreeing model families.** `CheckModelAgreement` must flag `reliable: false` when ECMWF and GFS diverge sharply rather than averaging them.
 6. **Preserve four distinct official report states and null fields.** States are `open`, `closed`, `no_report`, and `error` (HTTP/transport failure). Numeric fields on `reports.Report` are pointers (`*int`, `*float64`); empty upstream strings or hidden fields stay `nil`, never coerced to `0`.
 7. **Climatology bucketing and glacier guard.** For Dec-Jan wrap windows (`startMMDD > endMMDD`), group by winter season (December of year Y with January of year Y+1) and drop partial boundary seasons. Clamp archive `end_date` to today so asking for the current year does not HTTP 400. Flag means above 300 cm as `suspect` (ERA5 glacier cells such as Chamonix).
+8. **A depth-only bulletin stays `no_report`.** When a feed publishes snow depths but no opening data (Les Angles pre-season), keep the measured depth fields and `no_report` with a note. Never infer `closed` or `0 cm` from missing opening data.
 
 ## Known upstream quirks in `internal/reports/`
 
@@ -67,13 +71,16 @@ Standard Go CLI layout (`cmd/snow` + `internal/...`) with zero external dependen
 - **Aramon:** Keep the first match per stat label and let an explicit `Estacion cerrada` banner take precedence over stray km numbers.
 - **Grandvalira / Ordino / Pal:** Strip `<svg>` blocks, match `<progress id="slopes-progress">` and `<progress id="facilities-progress">` explicitly, and do not mark ski status `open` from `facilities` alone (summer gondolas run with 0 open ski slopes).
 - **Bormio:** Limit snowfall table parsing to the first `</table>` (current season); archive seasons appear in later tables.
-- **Font-Romeu, Ax 3 Domaines, Les Angles:** Set to `adapter: "none"` because Font-Romeu and Ax push live status over Digisnow MQTT and Les Angles' Lumiplan bulletin returns HTTP 500.
+- **Lumiplan (`bulletinv3.lumiplan.pro/bulletin.php?station={slug}&region={alpes|pyrenees}`):** The v3 host works where `bulletin.lumiplan.pro` returns HTTP 500 (Les Angles). Unknown station slugs return a ~636-byte empty page, so a configured URL that suddenly stops parsing means the slug moved. Depths are per snow zone: base is the lowest-altitude zone and top the highest, never the smallest and largest number. Use the published `totaux_row` counts when present (Tignes ships 19/19 lifts and 39/41 pistes there); otherwise count POIs with a known status icon inside `div class="picto"`, skipping `out_period` items, and skip the rest of the page so the status legend cannot leak in. The "Mis à jour" line is page generation time and changes on every request, so never expose it as `updated_at`. Les Angles publishes depths with no lift or piste cards, so it stays `no_report` with the depth fields and the "snow depths only" note. When such a depth-only bulletin dates its forecast ("Pour aujourd'hui lundi 06"), compare that weekday and day with today: a mismatch means the page is stale, so drop the depths and report a stale-bulletin note instead.
+- **Altiservice (`altiservice.com/{resort}/meteo-et-enneigement`):** The snow depth, last snowfall and open piste/lift counts are server-rendered on the `meteo-et-enneigement` page. Only `/info-pistes` carries the update timestamp; do not fetch both pages just for it. The page also publishes each station's season dates, and the snow block can still hold last season's closing figures days before opening (Font-Romeu showed 41/41 and 150-220 cm on 3 December with a 4 December opening). Gate on the station's own season dates from the breadcrumb and the "Ouverture prévisionnelle" block: outside the season, an all-open report is stale and must become `closed` with the season note. Require an open piste for `open`, so a summer sightseeing lift alone does not mark the ski area open.
+- **ATEN (`live.aten-altitude.com/{slug}/`):** Server-rendered HTML with one "Hauteur de neige" block per altitude-tagged `zoneTitle`: base is the lowest zone and top the highest, not the smallest and largest number (Vaujany 1250 m can report more than Oz 1350 m). A summary `<b>open</b> / total` block follows per lifts and pistes; a `0 / 0` summary is a real off-season answer, not a parse failure. The "Mise à jour" line is page generation time and changes every second, so never expose it as `updated_at`. Only `alpehuez` is known on this host; other slugs return HTTP 404.
+- **Ax 3 Domaines:** Stays `adapter: "none"`: `ax-ski.com` answers HTTP 403 over plain HTTP and fails TLS certificate validation, so there is no usable plain-HTTP feed. Re-check with a browser before writing a parser.
 
 ## Adding a resort or report adapter
 
 1. Add the resort entry to `internal/resorts/resorts.json` with accurate coordinates, `alt_base`, `alt_mid` (typically 1900-2400 m for Pyrenees/Alps), `alt_top`, `piste_km`, `pass_eur`, `timezone`, and `report`. Add `drive_lat`/`drive_lon` if road parking differs from the mountain point.
-2. For a new aggregator, inspect its network XHR traffic in a browser during development to locate a plain-HTTP JSON or server-rendered endpoint.
-3. Implement `fetch<Name>` and a pure `parse<Name>` function in the matching country file under `internal/reports/`, wire it in `reports.Fetch` (`internal/reports/reports.go`), and add fixture tests in `internal/reports/reports_test.go` covering open, closed, pre-season empty, and malformed payloads.
+2. For a new aggregator, inspect its network XHR traffic in a browser during development to locate a plain-HTTP JSON or server-rendered endpoint. Check for a Lumiplan bulletin (`bulletinv3.lumiplan.pro`), an Altiservice `meteo-et-enneigement` page, or an ATEN `live.aten-altitude.com` page before writing a parser from scratch.
+3. Implement `fetch<Name>` and a pure `parse<Name>` function in the matching country file under `internal/reports/` (or its own file for a cross-country provider such as Lumiplan), wire it in `reports.Fetch` (`internal/reports/reports.go`), and add fixture tests in `internal/reports/reports_test.go` covering open, closed, pre-season empty, and malformed payloads.
 4. Run a live smoke test with `./snow status --no-cache <resort-id>`.
 
 ## Build and verification

@@ -357,7 +357,7 @@
     "piste_km": 100,
     "pass_eur": 55,
     "timezone": "Europe/Paris",
-    "report": { "adapter": "none" }
+    "report": { "adapter": "altiservice", "url": "https://www.altiservice.com/saint-lary/meteo-et-enneigement" }
   },
   {
     "id": "font-romeu",
@@ -372,7 +372,7 @@
     "piste_km": 43,
     "pass_eur": 52,
     "timezone": "Europe/Paris",
-    "report": { "adapter": "none" }
+    "report": { "adapter": "altiservice", "url": "https://www.altiservice.com/font-romeu-pyrenees-2000/meteo-et-enneigement" }
   },
   {
     "id": "les-angles",
@@ -387,7 +387,7 @@
     "piste_km": 55,
     "pass_eur": 51,
     "timezone": "Europe/Paris",
-    "report": { "adapter": "none" }
+    "report": { "adapter": "lumiplan", "url": "https://bulletinv3.lumiplan.pro/bulletin.php?station=les-angles&region=pyrenees&pays=france&lang=fr" }
   },
   {
     "id": "ax-3-domaines",
@@ -447,7 +447,7 @@
     "piste_km": 300,
     "pass_eur": 71,
     "timezone": "Europe/Paris",
-    "report": { "adapter": "none" }
+    "report": { "adapter": "lumiplan", "url": "https://bulletinv3.lumiplan.pro/bulletin.php?station=tignes&region=alpes&pays=france&lang=fr" }
   },
   {
     "id": "alpe-dhuez",
@@ -462,7 +462,7 @@
     "piste_km": 250,
     "pass_eur": 66,
     "timezone": "Europe/Paris",
-    "report": { "adapter": "none" }
+    "report": { "adapter": "aten", "url": "https://live.aten-altitude.com/alpehuez/" }
   },
   {
     "id": "chamonix",
@@ -477,7 +477,7 @@
     "piste_km": 155,
     "pass_eur": 76,
     "timezone": "Europe/Paris",
-    "report": { "adapter": "none" }
+    "report": { "adapter": "lumiplan", "url": "https://bulletinv3.lumiplan.pro/bulletin.php?station=chamonix&region=alpes&pays=france&lang=fr" }
   },
   {
     "id": "sestriere",

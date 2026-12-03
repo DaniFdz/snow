@@ -72,6 +72,12 @@ func Fetch(ctx context.Context, client *httpcache.Client, r resorts.Resort) Repo
 		rep, err = fetchLivigno(ctx, client, r.Report.URL)
 	case "bormio":
 		rep, err = fetchBormio(ctx, client, r.Report.URL)
+	case "lumiplan":
+		rep, err = fetchLumiplan(ctx, client, r.Report.URL)
+	case "altiservice":
+		rep, err = fetchAltiservice(ctx, client, r.Report.URL)
+	case "aten":
+		rep, err = fetchATEN(ctx, client, r.Report.URL)
 	default:
 		return Report{Adapter: adapter, State: StateNoReport, Note: "unknown adapter"}
 	}
