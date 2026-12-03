@@ -40,6 +40,7 @@ Commands:
   compare       Rank resorts by snow, live status, lift-pass price, and driving time (--from)
   list          List resorts configured in resorts.json
   skill         Print the embedded agent skill as Markdown
+  update        Replace this binary with the latest GitHub release (see: update --check)
 
 Run snow <command> --help for flags and examples.
 
@@ -50,6 +51,11 @@ Common data flags:
   --resorts     Path to custom resorts.json (defaults to embedded catalog)
   --no-cache    Bypass disk cache
   --json        Output machine-readable JSON
+
+snow update downloads snow_<version>_<os>_<arch>.tar.gz from the latest release,
+checks its sha256 against that release's checksums.txt, and replaces this binary
+in place. It refuses to run for a build with no version (go build, go install)
+unless --force is given.
 `)
 }
 
