@@ -1,6 +1,9 @@
 package reports
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestParseNPyNullLengthsAndTieBreak(t *testing.T) {
 	openPayload := []byte(`{
@@ -222,9 +225,8 @@ func TestParseGrandvaliraSummerLivignoBormio(t *testing.T) {
 	}
 }
 
-func TestParseLumiplanZonesLiftsAndDepthsOnly(t *testing.T) {
+func TestParseLumiplanZonesTotalsAndFallbacks(t *testing.T) {
 	openBulletin := `
-		<span class="intro_maj">Mis à jour le 03/12/2026 à 11:18</span>
 		<div class="meteo_card"><div class="bloc_title"><h2 class="bloc_title_text">Grande Motte</h2><h2>- 3032 m</h2></div>
 		<div class="meteo_matin"><img class="image_weather" src="image/meteo/image_neige.svg"><span class="text">180 cm</span><span class="subtext">Douce</span></div>
 		<div class="meteo_matin"><img class="image_weather" src="image/meteo/calendrier_neige.svg"><span class="text">4 cm</span><span class="text_italic">26/11/2026</span></div></div>
@@ -237,18 +239,18 @@ func TestParseLumiplanZonesLiftsAndDepthsOnly(t *testing.T) {
 		<div class="meteo_card"><div class="bloc_title"><h2 class="bloc_title_text">GRANDE MOTTE</h2></div>
 		<div class="POI_title"><div class="title">Remontées Mécaniques</div></div>
 		<div class="liaisons">
-			<div class="POI_info"><img src="image/etats/lp_runway_trail_opened.svg"></div>
-			<div class="POI_info"><img src="image/etats/lp_runway_trail_closed.svg"></div>
+			<div class="POI_info"><div class="picto"><img src="image/etats/lp_runway_trail_opened.svg"></div></div>
+			<div class="POI_info"><div class="picto"><img src="image/etats/lp_runway_trail_closed.svg"></div></div>
 		</div>
 		<div class="POI_title"><div class="title">Pistes et activités</div></div>
 		<div class="liaisons">
-			<div class="POI_info"><img src="image/type/DOWNHILL_SKIING_BLUE.svg"><img src="image/etats/lp_runway_trail_opened.svg"></div>
-			<div class="POI_info"><img src="image/type/DOWNHILL_SKIING_RED.svg"><img src="image/etats/lp_runway_trail_closed.svg"></div>
-			<div class="POI_info"><img src="image/type/FUN_ZONE.svg"><img src="image/etats/lp_runway_trail_opened.svg"></div>
+			<div class="POI_info"><div class="picto"><img src="image/type/DOWNHILL_SKIING_BLUE.svg"><img src="image/etats/lp_runway_trail_opened.svg"></div></div>
+			<div class="POI_info"><div class="picto"><img src="image/type/DOWNHILL_SKIING_RED.svg"><img src="image/etats/lp_runway_trail_closed.svg"></div></div>
+			<div class="POI_info"><div class="picto"><img src="image/type/FUN_ZONE.svg"><img src="image/etats/lp_runway_trail_opened.svg"></div></div>
 		</div></div>
 	`
 	rep := parseLumiplan(openBulletin)
-	if rep.State != StateOpen || rep.UpdatedAt != "03/12/2026 11:18" {
+	if rep.State != StateOpen || rep.UpdatedAt != "" {
 		t.Fatalf("unexpected lumiplan state/updated: %+v", rep)
 	}
 	if *rep.DepthBaseCM != 80 || *rep.DepthTopCM != 180 || *rep.RecentSnowCM != 1 || rep.LastSnowDate != "30/11/2026" || rep.SnowQuality != "Douce" {
@@ -258,23 +260,66 @@ func TestParseLumiplanZonesLiftsAndDepthsOnly(t *testing.T) {
 		t.Fatalf("fun zones must not count as pistes, got %+v", rep)
 	}
 
-	depthsOnly := `
-		<span class="intro_maj">Mis à jour le 03/12/2026 à 11:17</span>
+	officialTotals := `
+		<div class="totaux_row"><div class="totaux_lift_inter"><div class="c100 p100 normal"><img src="image/type/LIFTS.svg"><span class="strong">19</span>
+                /19</div></div><div class="totaux_trails"><div class="c100 p96 normal"><img src="image/type/DOWNHILL_SKIING.svg"><span class="strong">39</span>
+                /41</div></div></div>
+	`
+	rep = parseLumiplan(officialTotals)
+	if rep.State != StateOpen || *rep.OpenLifts != 19 || *rep.TotalLifts != 19 || *rep.OpenPistes != 39 || *rep.TotalPistes != 41 {
+		t.Fatalf("published totals must win over POI counts, got %+v", rep)
+	}
+
+	dashDepth := `
+		<div class="meteo_card"><div class="bloc_title"><h2 class="bloc_title_text">Grande Motte</h2><h2>- 3032 m</h2></div>
+		<div class="meteo_matin"><img src="image/meteo/image_neige.svg"><span class="text">—</span></div>
+		<div class="meteo_matin"><img src="image/meteo/calendrier_neige.svg"><span class="text">30 cm</span><span class="text_italic">28/11/2026</span></div></div>
+	`
+	rep = parseLumiplan(dashDepth)
+	if rep.DepthBaseCM != nil || rep.DepthTopCM != nil || *rep.RecentSnowCM != 30 {
+		t.Fatalf("a dash depth must not borrow the next field value, got %+v", rep)
+	}
+
+	unknownStatus := `
 		<div class="meteo_card"><div class="bloc_title"><h2 class="bloc_title_text">Les Angles</h2><h2>- 1600 m</h2></div>
 		<div class="meteo_matin"><img src="image/meteo/image_neige.svg"><span class="text">80 cm</span><span class="subtext">Fraîche</span></div>
 		<div class="meteo_matin"><img src="image/meteo/calendrier_neige.svg"><span class="text">20 cm</span><span class="text_italic">02/04/2026</span></div></div>
+		<div class="POI_title"><div class="title">Pistes et activités</div></div>
+		<div class="POI_info"><img src="image/type/DOWNHILL_SKIING_BLUE.svg"></div>
 	`
-	rep = parseLumiplan(depthsOnly)
-	if rep.State != StateNoReport || rep.DepthTopCM == nil || rep.Note != "snow depths only; opening data not published" {
-		t.Fatalf("depth-only bulletin must stay no_report, got %+v", rep)
+	rep = parseLumiplan(unknownStatus)
+	if rep.State != StateNoReport || rep.Note != "snow depths only; opening data not published" {
+		t.Fatalf("unknown piste status must not imply closed, got %+v", rep)
 	}
 
-	if rep := parseLumiplan(`<html></html>`); rep.State != StateNoReport || rep.DepthTopCM != nil || rep.UpdatedAt != "" {
+	summer := `
+		<div class="totaux_row"><div class="totaux_lift_inter"><img src="image/type/LIFTS.svg"><span class="strong">1</span>/24</div>
+		<div class="totaux_trails"><img src="image/type/DOWNHILL_SKIING.svg"><span class="strong">0</span>/59</div></div>
+	`
+	if rep := parseLumiplan(summer); rep.State != StateClosed {
+		t.Fatalf("a summer lift with no open piste must be closed, got %+v", rep)
+	}
+
+	if rep := parseLumiplan(`<html></html>`); rep.State != StateNoReport || rep.DepthTopCM != nil {
 		t.Fatalf("empty bulletin must be a bare no_report, got %+v", rep)
+	}
+
+	legendAfterCards := `
+		<div class="meteo_card"><div class="bloc_title"><h2 class="bloc_title_text">Les Angles</h2><h2>- 1600 m</h2></div>
+		<div class="meteo_matin"><img src="image/meteo/image_neige.svg"><span class="text">80 cm</span><span class="subtext">Fraîche</span></div>
+		<div class="meteo_matin"><img src="image/meteo/calendrier_neige.svg"><span class="text">20 cm</span><span class="text_italic">02/04/2026</span></div></div>
+		<div class="meteo_card prevision"><div class="bloc_title"><h2 class="bloc_title_text">Prévisions et tendances</h2></div>
+		<div class="meteo_matin"><img src="image/meteo/image_neige.svg"><span class="text">40 cm</span></div>
+		<div class="legende"><img src="image/meteo/image_neige.svg"><span class="text">99 cm</span></div></div>
+	`
+	rep = parseLumiplan(legendAfterCards)
+	if *rep.DepthBaseCM != 80 || *rep.DepthTopCM != 80 || *rep.RecentSnowCM != 20 {
+		t.Fatalf("forecast cards and legends must not supply snow values, got %+v", rep)
 	}
 }
 
-func TestParseAltiserviceOpenClosedAndEmpty(t *testing.T) {
+func TestParseAltiserviceSeasonAndState(t *testing.T) {
+	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
 	openPage := `
 		<div class="weather-item"><div class="title">Hauteur de neige</div>
 			<div class="form-item icon-1"><label>En haut</label><p>220<em>cm</em></p></div>
@@ -284,7 +329,7 @@ func TestParseAltiserviceOpenClosedAndEmpty(t *testing.T) {
 		<div class="value-wrpper"><label>Pistes ouvertes</label><p>41<em>/41</em></p></div>
 		<div class="value-wrpper"><label>Remontées ouvertes</label><p>24<em>/24</em></p></div>
 	`
-	rep := parseAltiservice(openPage)
+	rep := parseAltiservice(openPage, now)
 	if rep.State != StateOpen || *rep.DepthBaseCM != 150 || *rep.DepthTopCM != 220 || *rep.OpenPistes != 41 || *rep.TotalLifts != 24 {
 		t.Fatalf("unexpected altiservice open report: %+v", rep)
 	}
@@ -298,48 +343,80 @@ func TestParseAltiserviceOpenClosedAndEmpty(t *testing.T) {
 		<div class="value-wrpper"><label>Pistes ouvertes</label><p>0<em>/59</em></p></div>
 		<div class="value-wrpper"><label>Remontées ouvertes</label><p>0<em>/24</em></p></div>
 	`
-	rep = parseAltiservice(closedPage)
+	rep = parseAltiservice(closedPage, now)
 	if rep.State != StateClosed || *rep.OpenPistes != 0 || *rep.TotalPistes != 59 {
 		t.Fatalf("unexpected altiservice closed report: %+v", rep)
 	}
 
-	if rep := parseAltiservice(`<html></html>`); rep.State != StateNoReport || rep.OpenLifts != nil {
+	summer := `
+		<div class="value-wrpper"><label>Pistes ouvertes</label><p>0<em>/59</em></p></div>
+		<div class="value-wrpper"><label>Remontées ouvertes</label><p>1<em>/24</em></p></div>
+	`
+	if rep := parseAltiservice(summer, now); rep.State != StateClosed {
+		t.Fatalf("a summer lift with no open piste must be closed, got %+v", rep)
+	}
+
+	seasonPage := `
+		<nav aria-labelledby="system-breadcrumb"><ol class="breadcrumb">
+			<li class="breadcrumb-item"><a href="/">Accueil</a></li>
+			<li class="breadcrumb-item"><a href="/font-romeu-pyrenees-2000">Font-Romeu Pyrénées 2000</a></li>
+			<li class="breadcrumb-item">Météo Et Enneigement</li>
+		</ol></nav>
+		<div class="field__item"><h3>Saint-Lary</h3><p>Ouverture prévisionnelle de la station :</p><h5>Du 9 décembre 2026 au 29 mars 2027</h5></div>
+		<div class="field__item"><h3>Font-Romeu Pyrénées 2000</h3><p>Ouverture prévisionnelle de la station :</p><h5>Du 4 décembre 2026 au 29 mars 2027</h5></div>
+		<div class="value-wrpper"><label>Pistes ouvertes</label><p>41<em>/41</em></p></div>
+		<div class="value-wrpper"><label>Remontées ouvertes</label><p>24<em>/24</em></p></div>
+	`
+	rep = parseAltiservice(seasonPage, now)
+	if rep.State != StateClosed || rep.Note != "published season starts 04/12/2026" || rep.OpenLifts != nil {
+		t.Fatalf("pre-season open counts must be treated as stale, got %+v", rep)
+	}
+	rep = parseAltiservice(seasonPage, time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC))
+	if rep.State != StateOpen || rep.Note != "" {
+		t.Fatalf("in-season report must stay open, got %+v", rep)
+	}
+
+	if rep := parseAltiservice(`<html></html>`, now); rep.State != StateNoReport || rep.OpenLifts != nil {
 		t.Fatalf("empty altiservice page must be no_report, got %+v", rep)
+	}
+
+	emptyLastSnow := `
+		<div class="weather-item"><div class="title">Dernière chute</div>
+			<div class="form-item"><label></label><p><em>cm</em></p></div></div>
+		<div class="weather-item"><div class="title">Isotherme</div>
+			<div class="form-item"><label>01/01/2026</label><p>99<em>cm</em></p></div></div>
+		<div class="value-wrpper"><label>Pistes ouvertes</label><p>0<em>/10</em></p></div>
+	`
+	rep = parseAltiservice(emptyLastSnow, now)
+	if rep.LastSnowDate != "" || rep.RecentSnowCM != nil {
+		t.Fatalf("an empty last-snow field must not borrow the next block, got %+v", rep)
 	}
 }
 
-func TestParseATENClosedAndOpen(t *testing.T) {
-	closedPage := `
-		<div class="divUpdate divUpdateBefore">Mise à jour :
-			03/12/2026 11:15    </div>
+func TestParseATENZonesAndState(t *testing.T) {
+	zones := `
+		<div class="zoneTitle">Vaujany – Montfrais - 1250 m</div>
+		<div class="bloc">Hauteur de neige<br><img src="ico-chute.png"><br><span>80</span></div>
+		<div class="bloc">Dernière chute<br><img src="ico-limite.png"><br><span>0</span><div class="lastChute">26/11/2026 00:00</div></div>
+		<div class="bloc">Qualité neige<br><img src="ico-neige.png"><br><span>Douce</span></div>
+		<div class="zoneTitle">Oz - 1350 m</div>
+		<div class="bloc">Hauteur de neige<br><img src="ico-chute.png"><br><span>15</span></div>
+		<div class="bloc">Dernière chute<br><img src="ico-limite.png"><br><span>2</span><div class="lastChute">28/11/2026 00:00</div></div>
+		<div class="zoneTitle">Pic Blanc - 3300 m</div>
+		<div class="bloc">Hauteur de neige<br><img src="ico-chute.png"><br><span>175</span></div>
+		<div class="bloc">Dernière chute<br><img src="ico-limite.png"><br><span>5</span><div class="lastChute">25/11/2026 00:00</div></div>
+		<div class="bloc">Qualité neige<br><img src="ico-neige.png"><br><span>Fraîche</span></div>
 		<b>0</b> / 0   <br>
 		<div class="title">Remontées ouvertes</div>
 		<b>0</b> / 0   <br>
 		<div class="title">Pistes ouvertes</div>
-		<div class="itemInfoRisque2"><div class="bloc">
-			Hauteur de neige            <br>
-			<img src="resources/images/ico-chute.png">
-			<br>
-			<span>64</span><span class="unit">cm</span>
-		</div><div class="bloc">
-			Dernière chute            <br>
-			<img src="resources/images/ico-limite.png">
-			<br>
-			<span>0</span><span class="unit">cm</span>
-			<div class="lastChute">26/11/2026 00:00</div>
-		</div><div class="bloc">
-			Qualité neige            <br>
-			<img src="resources/images/ico-neige.png">
-			<br>
-			<span>Douce</span>
-		</div></div>
 	`
-	rep := parseATEN(closedPage)
-	if rep.State != StateClosed || *rep.DepthTopCM != 64 || *rep.OpenLifts != 0 || *rep.TotalPistes != 0 {
-		t.Fatalf("unexpected aten closed report: %+v", rep)
+	rep := parseATEN(zones)
+	if rep.State != StateClosed || *rep.DepthBaseCM != 80 || *rep.DepthTopCM != 175 || rep.SnowQuality != "Fraîche" {
+		t.Fatalf("base/top must follow altitude, not min/max depth: %+v", rep)
 	}
-	if rep.UpdatedAt != "03/12/2026 11:15" || rep.LastSnowDate != "26/11/2026 00:00" || rep.SnowQuality != "Douce" {
-		t.Fatalf("unexpected aten metadata: %+v", rep)
+	if rep.LastSnowDate != "28/11/2026 00:00" || *rep.RecentSnowCM != 2 || rep.UpdatedAt != "" {
+		t.Fatalf("unexpected aten freshness fields: %+v", rep)
 	}
 
 	openPage := `
@@ -350,6 +427,16 @@ func TestParseATENClosedAndOpen(t *testing.T) {
 	`
 	if rep := parseATEN(openPage); rep.State != StateOpen || *rep.OpenLifts != 12 || *rep.TotalPistes != 80 {
 		t.Fatalf("unexpected aten open report: %+v", rep)
+	}
+
+	summer := `
+		<b>3</b> / 19   <br>
+		<div class="title">Remontées ouvertes</div>
+		<b>0</b> / 57   <br>
+		<div class="title">Pistes ouvertes</div>
+	`
+	if rep := parseATEN(summer); rep.State != StateClosed {
+		t.Fatalf("a summer lift with no open piste must be closed, got %+v", rep)
 	}
 
 	if rep := parseATEN(`<html></html>`); rep.State != StateNoReport {

@@ -494,13 +494,16 @@ func runCompare(ctx context.Context, cf *options, args []string, stdout, stderr 
 	if err := tw.Flush(); err != nil {
 		return err
 	}
-	fmt.Fprintln(stdout, "\n*OSRM free-flow driving time (no traffic, no tolls). UNRELIABLE = ECMWF and GFS disagree. LIVE=yes: official report with opening status; partial: live numbers only (no opening status); no: no official live feed. Only LIVE=yes rows are like-for-like on STATE, DEPTH and OPEN KM.")
+	fmt.Fprintln(stdout, "\n*OSRM free-flow driving time (no traffic, no tolls). UNRELIABLE = ECMWF and GFS disagree. LIVE=yes: official report with opening status; partial: live numbers only; no: no official live feed; error: the live fetch failed. Compare STATE, DEPTH and OPEN KM only where both rows report them.")
 	return nil
 }
 
 func measuredLabel(rep reports.Report) string {
-	if rep.State == reports.StateOpen || rep.State == reports.StateClosed {
+	switch rep.State {
+	case reports.StateOpen, reports.StateClosed:
 		return "yes"
+	case reports.StateError:
+		return "error"
 	}
 	if rep.DepthBaseCM != nil || rep.DepthTopCM != nil || rep.OpenKM != nil || rep.OpenLifts != nil || rep.OpenPistes != nil {
 		return "partial"
@@ -523,6 +526,11 @@ func sortCompareRows(rows []CompareRow, by string) {
 		})
 	case "open":
 		sort.SliceStable(rows, func(i, j int) bool {
+			openI := rows[i].Report.State == reports.StateOpen
+			openJ := rows[j].Report.State == reports.StateOpen
+			if openI != openJ {
+				return openI
+			}
 			ki, kj := -1.0, -1.0
 			if rows[i].Report.OpenKM != nil {
 				ki = *rows[i].Report.OpenKM

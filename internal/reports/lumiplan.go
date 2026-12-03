@@ -3,6 +3,7 @@ package reports
 import (
 	"context"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -18,41 +19,57 @@ func fetchLumiplan(ctx context.Context, client *httpcache.Client, pageURL string
 }
 
 var (
-	reLumiplanUpdated = regexp.MustCompile(`Mis à jour le\s*(\d{2}/\d{2}/\d{4} à \d{2}:\d{2})`)
-	reLumiplanBloc    = regexp.MustCompile(`<h2 class="bloc_title_text">[^<]+</h2><h2>- \d+ m</h2>`)
-	reLumiplanDepth   = regexp.MustCompile(`(?s)image_neige\.svg.*?<span class="text">(\d+) cm</span>(?:\s*<span class="subtext">([^<]*)</span>)?`)
-	reLumiplanFresh   = regexp.MustCompile(`(?s)calendrier_neige\.svg.*?<span class="text">(\d+) cm</span>\s*<span class="text_italic">([^<]*)</span>`)
-	reLumiplanTitle   = regexp.MustCompile(`<div class="POI_title">\s*<div class="title">([^<]+)</div>`)
-	reLumiplanType    = regexp.MustCompile(`image/type/([A-Z_]+)\.svg`)
+	reLumiplanBloc   = regexp.MustCompile(`<h2 class="bloc_title_text">[^<]+</h2><h2>- (\d+) m</h2>`)
+	reLumiplanValue  = regexp.MustCompile(`<span class="text">(\d+) cm</span>`)
+	reLumiplanQual   = regexp.MustCompile(`<span class="subtext">([^<]*)</span>`)
+	reLumiplanDate   = regexp.MustCompile(`<span class="text_italic">([^<]*)</span>`)
+	reLumiplanTitle  = regexp.MustCompile(`<div class="POI_title">\s*<div class="title">([^<]+)</div>`)
+	reLumiplanType   = regexp.MustCompile(`image/type/([A-Z_]+)\.svg`)
+	reLumiplanPicto  = regexp.MustCompile(`(?s)<div class="picto">(.*?)</div>`)
+	reLumiplanStatus = regexp.MustCompile(`image/etats/lp_runway_trail_([a-z_]+)\.svg`)
+	reLumiplanTotals = regexp.MustCompile(`(?s)image/type/(LIFTS|DOWNHILL_SKIING)\.svg[^>]*>.*?<span class="strong">(\d+)</span>\s*/(\d+)`)
 )
 
 func parseLumiplan(html string) Report {
 	rep := Report{State: StateNoReport}
-	if m := reLumiplanUpdated.FindStringSubmatch(html); len(m) == 2 {
-		rep.UpdatedAt = strings.ReplaceAll(strings.TrimSpace(m[1]), " à ", " ")
-	}
 
 	type zone struct {
+		alt   int
 		depth *int
 		qual  string
 		fresh *int
 		date  string
 	}
 	var zones []zone
-	for _, card := range strings.Split(html, `<div class="meteo_card">`)[1:] {
-		if !reLumiplanBloc.MatchString(card) {
+	for _, card := range strings.Split(html, `<div class="meteo_card`)[1:] {
+		bm := reLumiplanBloc.FindStringSubmatch(card)
+		if len(bm) != 2 {
 			continue
 		}
-		var z zone
-		if m := reLumiplanDepth.FindStringSubmatch(card); len(m) >= 2 {
-			z.depth = parseOptInt(m[1])
-			if len(m) == 3 {
-				z.qual = strings.TrimSpace(m[2])
-			}
+		alt, err := strconv.Atoi(bm[1])
+		if err != nil {
+			continue
 		}
-		if m := reLumiplanFresh.FindStringSubmatch(card); len(m) == 3 {
-			z.fresh = parseOptInt(m[1])
-			z.date = strings.TrimSpace(m[2])
+		z := zone{alt: alt}
+		for _, block := range strings.Split(card, `<div class="meteo_matin">`)[1:] {
+			depthIdx := strings.Index(block, "image_neige.svg")
+			freshIdx := strings.Index(block, "calendrier_neige.svg")
+			switch {
+			case depthIdx >= 0 && (freshIdx < 0 || depthIdx < freshIdx):
+				if m := reLumiplanValue.FindStringSubmatch(block); len(m) == 2 {
+					z.depth = parseOptInt(m[1])
+					if q := reLumiplanQual.FindStringSubmatch(block); len(q) == 2 {
+						z.qual = strings.TrimSpace(q[1])
+					}
+				}
+			case freshIdx >= 0:
+				if m := reLumiplanValue.FindStringSubmatch(block); len(m) == 2 {
+					z.fresh = parseOptInt(m[1])
+				}
+				if d := reLumiplanDate.FindStringSubmatch(block); len(d) == 2 {
+					z.date = strings.TrimSpace(d[1])
+				}
+			}
 		}
 		if z.depth == nil && z.fresh == nil {
 			continue
@@ -71,72 +88,102 @@ func parseLumiplan(html string) Report {
 		}
 	}
 
+	lowAlt, highAlt := 0, 0
 	for _, z := range zones {
-		if z.depth != nil {
-			if rep.DepthBaseCM == nil || *z.depth < *rep.DepthBaseCM {
-				rep.DepthBaseCM = z.depth
-			}
-			if rep.DepthTopCM == nil || *z.depth > *rep.DepthTopCM {
-				rep.DepthTopCM = z.depth
-				if z.qual != "" {
-					rep.SnowQuality = z.qual
-				}
-			}
-		}
-		if z.fresh != nil && (rep.LastSnowDate == "" || z.date == "" || z.date == rep.LastSnowDate) && (rep.RecentSnowCM == nil || *z.fresh > *rep.RecentSnowCM) {
+		if z.fresh != nil && (rep.LastSnowDate == "" || z.date == rep.LastSnowDate) && (rep.RecentSnowCM == nil || *z.fresh > *rep.RecentSnowCM) {
 			rep.RecentSnowCM = z.fresh
+		}
+		if z.depth == nil {
+			continue
+		}
+		if rep.DepthBaseCM == nil || z.alt < lowAlt {
+			rep.DepthBaseCM = z.depth
+			lowAlt = z.alt
+		}
+		if rep.DepthTopCM == nil || z.alt > highAlt {
+			rep.DepthTopCM = z.depth
+			highAlt = z.alt
+			if z.qual != "" {
+				rep.SnowQuality = z.qual
+			}
 		}
 	}
 
-	openLifts, totalLifts, openPistes, totalPistes := 0, 0, 0, 0
+	for _, m := range reLumiplanTotals.FindAllStringSubmatch(html, -1) {
+		if m[1] == "LIFTS" {
+			rep.OpenLifts = parseOptInt(m[2])
+			rep.TotalLifts = parseOptInt(m[3])
+		} else {
+			rep.OpenPistes = parseOptInt(m[2])
+			rep.TotalPistes = parseOptInt(m[3])
+		}
+	}
+
+	if rep.OpenLifts == nil || rep.OpenPistes == nil {
+		openLifts, totalLifts, openPistes, totalPistes := countLumiplanPOIs(html)
+		if rep.OpenLifts == nil && totalLifts > 0 {
+			rep.OpenLifts = intPtr(openLifts)
+			rep.TotalLifts = intPtr(totalLifts)
+		}
+		if rep.OpenPistes == nil && totalPistes > 0 {
+			rep.OpenPistes = intPtr(openPistes)
+			rep.TotalPistes = intPtr(totalPistes)
+		}
+	}
+
+	switch {
+	case rep.OpenLifts == nil && rep.OpenPistes == nil && len(zones) == 0:
+		return rep
+	case rep.OpenLifts == nil && rep.OpenPistes == nil:
+		rep.Note = "snow depths only; opening data not published"
+		return rep
+	case rep.OpenPistes != nil && *rep.OpenPistes > 0:
+		rep.State = StateOpen
+	case (rep.TotalPistes == nil || *rep.TotalPistes == 0) && rep.OpenLifts != nil && *rep.OpenLifts > 0:
+		rep.State = StateOpen
+	default:
+		rep.State = StateClosed
+	}
+	return rep
+}
+
+func countLumiplanPOIs(html string) (openLifts, totalLifts, openPistes, totalPistes int) {
 	titles := reLumiplanTitle.FindAllStringSubmatchIndex(html, -1)
 	for i, m := range titles {
-		title := html[m[2]:m[3]]
+		title := strings.TrimSpace(html[m[2]:m[3]])
 		end := len(html)
 		if i+1 < len(titles) {
 			end = titles[i+1][0]
 		}
 		section := html[m[1]:end]
-		lifts := strings.HasPrefix(strings.TrimSpace(title), "Remontées")
-		if !lifts && !strings.HasPrefix(strings.TrimSpace(title), "Pistes") {
+		lifts := strings.HasPrefix(title, "Remontées")
+		if !lifts && !strings.HasPrefix(title, "Pistes") {
 			continue
 		}
 		for _, poi := range strings.Split(section, `class="POI_info"`)[1:] {
-			opened := strings.Contains(poi, "lp_runway_trail_opened.svg")
+			picto := reLumiplanPicto.FindStringSubmatch(poi)
+			if picto == nil {
+				continue
+			}
+			status := reLumiplanStatus.FindStringSubmatch(picto[1])
+			if status == nil || status[1] == "out_period" {
+				continue
+			}
+			open := status[1] == "opened"
 			if lifts {
 				totalLifts++
-				if opened {
+				if open {
 					openLifts++
 				}
 				continue
 			}
 			if tm := reLumiplanType.FindStringSubmatch(poi); len(tm) == 2 && strings.HasPrefix(tm[1], "DOWNHILL_SKIING") {
 				totalPistes++
-				if opened {
+				if open {
 					openPistes++
 				}
 			}
 		}
 	}
-	if totalLifts > 0 {
-		rep.OpenLifts = intPtr(openLifts)
-		rep.TotalLifts = intPtr(totalLifts)
-	}
-	if totalPistes > 0 {
-		rep.OpenPistes = intPtr(openPistes)
-		rep.TotalPistes = intPtr(totalPistes)
-	}
-
-	switch {
-	case totalLifts == 0 && totalPistes == 0 && len(zones) == 0:
-		return rep
-	case totalLifts == 0 && totalPistes == 0:
-		rep.Note = "snow depths only; opening data not published"
-		return rep
-	case openLifts > 0 || openPistes > 0:
-		rep.State = StateOpen
-	default:
-		rep.State = StateClosed
-	}
-	return rep
+	return
 }
