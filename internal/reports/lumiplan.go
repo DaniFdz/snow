@@ -15,7 +15,7 @@ func fetchLumiplan(ctx context.Context, client *httpcache.Client, pageURL string
 	if err != nil {
 		return Report{}, err
 	}
-	return parseLumiplan(string(body)), nil
+	return parseLumiplan(string(body), time.Now()), nil
 }
 
 var (
@@ -28,9 +28,14 @@ var (
 	reLumiplanPicto  = regexp.MustCompile(`(?s)<div class="picto">(.*?)</div>`)
 	reLumiplanStatus = regexp.MustCompile(`image/etats/lp_runway_trail_([a-z_]+)\.svg`)
 	reLumiplanTotals = regexp.MustCompile(`(?s)image/type/(LIFTS|DOWNHILL_SKIING)\.svg[^>]*>.*?<span class="strong">(\d+)</span>\s*/(\d+)`)
+	reLumiplanToday  = regexp.MustCompile(`Pour aujourd.hui (\p{L}+) (\d{1,2})`)
+	frWeekdays       = map[string]time.Weekday{
+		"dimanche": time.Sunday, "lundi": time.Monday, "mardi": time.Tuesday, "mercredi": time.Wednesday,
+		"jeudi": time.Thursday, "vendredi": time.Friday, "samedi": time.Saturday,
+	}
 )
 
-func parseLumiplan(html string) Report {
+func parseLumiplan(html string, now time.Time) Report {
 	rep := Report{State: StateNoReport}
 
 	type zone struct {
@@ -110,10 +115,10 @@ func parseLumiplan(html string) Report {
 	}
 
 	for _, m := range reLumiplanTotals.FindAllStringSubmatch(html, -1) {
-		if m[1] == "LIFTS" {
+		if m[1] == "LIFTS" && rep.OpenLifts == nil {
 			rep.OpenLifts = parseOptInt(m[2])
 			rep.TotalLifts = parseOptInt(m[3])
-		} else {
+		} else if m[1] == "DOWNHILL_SKIING" && rep.OpenPistes == nil {
 			rep.OpenPistes = parseOptInt(m[2])
 			rep.TotalPistes = parseOptInt(m[3])
 		}
@@ -135,16 +140,45 @@ func parseLumiplan(html string) Report {
 	case rep.OpenLifts == nil && rep.OpenPistes == nil && len(zones) == 0:
 		return rep
 	case rep.OpenLifts == nil && rep.OpenPistes == nil:
+		if staleNote := lumiplanStaleNote(html, rep.LastSnowDate, now); staleNote != "" {
+			return Report{State: StateNoReport, Note: staleNote}
+		}
 		rep.Note = "snow depths only; opening data not published"
 		return rep
 	case rep.OpenPistes != nil && *rep.OpenPistes > 0:
 		rep.State = StateOpen
-	case (rep.TotalPistes == nil || *rep.TotalPistes == 0) && rep.OpenLifts != nil && *rep.OpenLifts > 0:
+	case rep.TotalPistes == nil && rep.OpenLifts != nil && *rep.OpenLifts > 0:
 		rep.State = StateOpen
 	default:
 		rep.State = StateClosed
 	}
 	return rep
+}
+
+func lumiplanStaleNote(html, lastSnow string, now time.Time) string {
+	m := reLumiplanToday.FindStringSubmatch(html)
+	if len(m) != 3 {
+		return ""
+	}
+	weekday, ok := frWeekdays[strings.ToLower(m[1])]
+	if !ok {
+		return ""
+	}
+	day, err := strconv.Atoi(m[2])
+	if err != nil {
+		return ""
+	}
+	for _, delta := range []int{-1, 0, 1} {
+		t := now.AddDate(0, 0, delta)
+		if t.Weekday() == weekday && t.Day() == day {
+			return ""
+		}
+	}
+	note := "stale bulletin (forecast for " + strings.ToLower(m[1]) + " " + m[2] + ")"
+	if lastSnow != "" {
+		note += "; last snow " + lastSnow
+	}
+	return note
 }
 
 func countLumiplanPOIs(html string) (openLifts, totalLifts, openPistes, totalPistes int) {

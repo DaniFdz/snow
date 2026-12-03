@@ -80,7 +80,7 @@ func parseATEN(html string) Report {
 		return rep
 	}
 	rep.State = StateClosed
-	if (rep.OpenPistes != nil && *rep.OpenPistes > 0) || (rep.TotalPistes != nil && *rep.TotalPistes == 0 && rep.OpenLifts != nil && *rep.OpenLifts > 0) {
+	if (rep.OpenPistes != nil && *rep.OpenPistes > 0) || (rep.TotalPistes == nil && rep.OpenLifts != nil && *rep.OpenLifts > 0) {
 		rep.State = StateOpen
 	}
 	return rep

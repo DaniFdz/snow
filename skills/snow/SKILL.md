@@ -114,7 +114,7 @@ Prints the canonical skill Markdown even without a checkout. `--json` changes on
 1. **Respect all four official report states.**
    - `open`: station is operating; quote `reported_depth_base_cm`, `reported_depth_top_cm`, `open_km`, and `open_lifts` when non-null.
    - `closed`: station explicitly reports closed (it may still report measured snow depth, such as 10-20 cm pre-season), or its published season has not started yet (`note` names the opening date and any pre-season figures are omitted or stale).
-   - `no_report`: either no plain-HTTP feed exists (`adapter: "none"`), the resort published an empty pre-season/off-season report, or its bulletin carries snow depths without opening data (such a report can still include `reported_depth_base_cm`, `reported_depth_top_cm` and `last_snow_date`; check `note`). Never present this as `0 cm` or closed.
+   - `no_report`: either no plain-HTTP feed exists (`adapter: "none"`), the resort published an empty pre-season/off-season report, or its bulletin carries snow depths without opening data (such a report can still include `reported_depth_base_cm`, `reported_depth_top_cm` and `last_snow_date`; check `note`). A bulletin whose dated forecast no longer matches today is stale and reports `no_report` with a stale-bulletin note and no depths. Never present this as `0 cm` or closed.
    - `error`: the HTTP fetch failed (see `note`); tell the user the live check failed instead of treating it as closed or snowless.
    - Any omitted (`null`) numeric field means "not reported", never `0`.
 

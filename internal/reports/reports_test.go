@@ -227,6 +227,7 @@ func TestParseGrandvaliraSummerLivignoBormio(t *testing.T) {
 }
 
 func TestParseLumiplanZonesTotalsAndFallbacks(t *testing.T) {
+	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
 	openBulletin := `
 		<div class="meteo_card"><div class="bloc_title"><h2 class="bloc_title_text">Grande Motte</h2><h2>- 3032 m</h2></div>
 		<div class="meteo_matin"><img class="image_weather" src="image/meteo/image_neige.svg"><span class="text">180 cm</span><span class="subtext">Douce</span></div>
@@ -250,7 +251,7 @@ func TestParseLumiplanZonesTotalsAndFallbacks(t *testing.T) {
 			<div class="POI_info"><div class="picto"><img src="image/type/FUN_ZONE.svg"><img src="image/etats/lp_runway_trail_opened.svg"></div></div>
 		</div></div>
 	`
-	rep := parseLumiplan(openBulletin)
+	rep := parseLumiplan(openBulletin, now)
 	if rep.State != StateOpen || rep.UpdatedAt != "" {
 		t.Fatalf("unexpected lumiplan state/updated: %+v", rep)
 	}
@@ -266,7 +267,7 @@ func TestParseLumiplanZonesTotalsAndFallbacks(t *testing.T) {
                 /19</div></div><div class="totaux_trails"><div class="c100 p96 normal"><img src="image/type/DOWNHILL_SKIING.svg"><span class="strong">39</span>
                 /41</div></div></div>
 	`
-	rep = parseLumiplan(officialTotals)
+	rep = parseLumiplan(officialTotals, now)
 	if rep.State != StateOpen || *rep.OpenLifts != 19 || *rep.TotalLifts != 19 || *rep.OpenPistes != 39 || *rep.TotalPistes != 41 {
 		t.Fatalf("published totals must win over POI counts, got %+v", rep)
 	}
@@ -276,7 +277,7 @@ func TestParseLumiplanZonesTotalsAndFallbacks(t *testing.T) {
 		<div class="meteo_matin"><img src="image/meteo/image_neige.svg"><span class="text">—</span></div>
 		<div class="meteo_matin"><img src="image/meteo/calendrier_neige.svg"><span class="text">30 cm</span><span class="text_italic">28/11/2026</span></div></div>
 	`
-	rep = parseLumiplan(dashDepth)
+	rep = parseLumiplan(dashDepth, now)
 	if rep.DepthBaseCM != nil || rep.DepthTopCM != nil || *rep.RecentSnowCM != 30 {
 		t.Fatalf("a dash depth must not borrow the next field value, got %+v", rep)
 	}
@@ -288,7 +289,7 @@ func TestParseLumiplanZonesTotalsAndFallbacks(t *testing.T) {
 		<div class="POI_title"><div class="title">Pistes et activités</div></div>
 		<div class="POI_info"><img src="image/type/DOWNHILL_SKIING_BLUE.svg"></div>
 	`
-	rep = parseLumiplan(unknownStatus)
+	rep = parseLumiplan(unknownStatus, now)
 	if rep.State != StateNoReport || rep.Note != "snow depths only; opening data not published" {
 		t.Fatalf("unknown piste status must not imply closed, got %+v", rep)
 	}
@@ -297,11 +298,11 @@ func TestParseLumiplanZonesTotalsAndFallbacks(t *testing.T) {
 		<div class="totaux_row"><div class="totaux_lift_inter"><img src="image/type/LIFTS.svg"><span class="strong">1</span>/24</div>
 		<div class="totaux_trails"><img src="image/type/DOWNHILL_SKIING.svg"><span class="strong">0</span>/59</div></div>
 	`
-	if rep := parseLumiplan(summer); rep.State != StateClosed {
+	if rep := parseLumiplan(summer, now); rep.State != StateClosed {
 		t.Fatalf("a summer lift with no open piste must be closed, got %+v", rep)
 	}
 
-	if rep := parseLumiplan(`<html></html>`); rep.State != StateNoReport || rep.DepthTopCM != nil {
+	if rep := parseLumiplan(`<html></html>`, now); rep.State != StateNoReport || rep.DepthTopCM != nil {
 		t.Fatalf("empty bulletin must be a bare no_report, got %+v", rep)
 	}
 
@@ -313,9 +314,25 @@ func TestParseLumiplanZonesTotalsAndFallbacks(t *testing.T) {
 		<div class="meteo_matin"><img src="image/meteo/image_neige.svg"><span class="text">40 cm</span></div>
 		<div class="legende"><img src="image/meteo/image_neige.svg"><span class="text">99 cm</span></div></div>
 	`
-	rep = parseLumiplan(legendAfterCards)
+	rep = parseLumiplan(legendAfterCards, now)
 	if *rep.DepthBaseCM != 80 || *rep.DepthTopCM != 80 || *rep.RecentSnowCM != 20 {
 		t.Fatalf("forecast cards and legends must not supply snow values, got %+v", rep)
+	}
+
+	staleBulletin := `
+		<p>Pour aujourd'hui lundi 06 : Belle journée</p>
+		<div class="meteo_card"><div class="bloc_title"><h2 class="bloc_title_text">Les Angles</h2><h2>- 1600 m</h2></div>
+		<div class="meteo_matin"><img src="image/meteo/image_neige.svg"><span class="text">80 cm</span></div>
+		<div class="meteo_matin"><img src="image/meteo/calendrier_neige.svg"><span class="text">40 cm</span><span class="text_italic">02/04/2026</span></div></div>
+	`
+	rep = parseLumiplan(staleBulletin, now)
+	if rep.State != StateNoReport || !strings.HasPrefix(rep.Note, "stale bulletin") || rep.DepthBaseCM != nil {
+		t.Fatalf("a bulletin dated days ago must not publish its depths, got %+v", rep)
+	}
+	currentBulletin := strings.Replace(staleBulletin, "lundi 06", "jeudi 03", 1)
+	rep = parseLumiplan(currentBulletin, now)
+	if rep.State != StateNoReport || rep.DepthTopCM == nil || rep.Note != "snow depths only; opening data not published" {
+		t.Fatalf("a current depth-only bulletin must keep its depths, got %+v", rep)
 	}
 }
 
@@ -380,6 +397,14 @@ func TestParseAltiserviceSeasonAndState(t *testing.T) {
 		t.Fatalf("breadcrumb case must not hide the season, got %+v", rep)
 	}
 
+	noPistes := `
+		<div class="value-wrpper"><label>Pistes ouvertes</label><p>0<em>/0</em></p></div>
+		<div class="value-wrpper"><label>Remontées ouvertes</label><p>3<em>/8</em></p></div>
+	`
+	if rep := parseAltiservice(noPistes, now); rep.State != StateClosed {
+		t.Fatalf("0 of 0 pistes is piste data, not a missing one, got %+v", rep)
+	}
+
 	if rep := parseAltiservice(`<html></html>`, now); rep.State != StateNoReport || rep.OpenLifts != nil {
 		t.Fatalf("empty altiservice page must be no_report, got %+v", rep)
 	}
@@ -441,6 +466,16 @@ func TestParseATENZonesAndState(t *testing.T) {
 	`
 	if rep := parseATEN(summer); rep.State != StateClosed {
 		t.Fatalf("a summer lift with no open piste must be closed, got %+v", rep)
+	}
+
+	noPistes := `
+		<b>3</b> / 8   <br>
+		<div class="title">Remontées ouvertes</div>
+		<b>0</b> / 0   <br>
+		<div class="title">Pistes ouvertes</div>
+	`
+	if rep := parseATEN(noPistes); rep.State != StateClosed {
+		t.Fatalf("0 of 0 pistes is piste data, not a missing one, got %+v", rep)
 	}
 
 	if rep := parseATEN(`<html></html>`); rep.State != StateNoReport {
