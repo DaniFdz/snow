@@ -90,7 +90,7 @@ snow compare --json --from Barcelona --start 2026-12-05 --end 2026-12-08 --sort 
 snow compare --json --from 43.3183,-1.9812 --sort price formigal candanchu baqueira
 ```
 
-Combines official status, ensemble forecast, lift-pass price, and OSRM free-flow driving distance and duration. `--sort` accepts `snow` (default), `drive`, `open`, or `price`. The `LIVE` column is `yes` (official report with opening status), `partial` (live numbers such as depth but no opening status), or `no` (no official live feed); only `LIVE=yes` rows are like-for-like on official state, depth and open km.
+Combines official status, ensemble forecast, lift-pass price, and OSRM free-flow driving distance and duration. `--sort` accepts `snow` (default), `drive`, `open`, or `price`. The `LIVE` column is `yes` (official report with opening status), `partial` (live numbers such as depth but no opening status), `no` (no official live feed), or `error` (the live fetch failed). Compare official state, depth and open km only where both rows report them.
 
 ### 6. Print this skill
 
