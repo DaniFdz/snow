@@ -469,7 +469,7 @@ func runCompare(ctx context.Context, cf *options, args []string, stdout, stderr 
 
 	fmt.Fprintf(stdout, "Compare from %s (%.2f, %.2f) | forecast %s -> %s\n\n", place.Name, place.Lat, place.Lon, startDate, endDate)
 	tw := tabwriter.NewWriter(stdout, 0, 2, 2, ' ', 0)
-	fmt.Fprintln(tw, "RESORT\tSTATE\tDEPTH\tOPEN KM\tEC MED\tP>=10\tGFS\tDRIVE (free-flow*)\tPASS")
+	fmt.Fprintln(tw, "RESORT\tSTATE\tLIVE\tDEPTH\tOPEN KM\tEC MED\tP>=10\tGFS\tDRIVE (free-flow*)\tPASS")
 	for _, row := range rows {
 		ecMed, p10, gfs := "—", "—", "—"
 		if row.Forecast != nil && !row.Forecast.OutOfRange && row.Forecast.ECMWF != nil {
@@ -487,15 +487,25 @@ func runCompare(ctx context.Context, cf *options, args []string, stdout, stderr 
 		if row.Drive != nil {
 			driveStr = fmt.Sprintf("%s (%.0f km)", fmtDuration(row.Drive.DurationMin), row.Drive.DistanceKM)
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t€%d\n",
-			row.Resort.Name, row.Report.State, fmtDepth(row.Report), fmtOpenKM(row.Report, row.Resort.PisteKM),
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t€%d\n",
+			row.Resort.Name, row.Report.State, measuredLabel(row.Report), fmtDepth(row.Report), fmtOpenKM(row.Report, row.Resort.PisteKM),
 			ecMed, p10, gfs, driveStr, row.Resort.PassEUR)
 	}
 	if err := tw.Flush(); err != nil {
 		return err
 	}
-	fmt.Fprintln(stdout, "\n*OSRM free-flow driving time (no traffic, no tolls). UNRELIABLE = ECMWF and GFS disagree.")
+	fmt.Fprintln(stdout, "\n*OSRM free-flow driving time (no traffic, no tolls). UNRELIABLE = ECMWF and GFS disagree. LIVE=yes: official report with opening status; partial: live numbers only (no opening status); no: no official live feed. Only LIVE=yes rows are like-for-like on STATE, DEPTH and OPEN KM.")
 	return nil
+}
+
+func measuredLabel(rep reports.Report) string {
+	if rep.State == reports.StateOpen || rep.State == reports.StateClosed {
+		return "yes"
+	}
+	if rep.DepthBaseCM != nil || rep.DepthTopCM != nil || rep.OpenKM != nil || rep.OpenLifts != nil || rep.OpenPistes != nil {
+		return "partial"
+	}
+	return "no"
 }
 
 func sortCompareRows(rows []CompareRow, by string) {

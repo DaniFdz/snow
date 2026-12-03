@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/DaniFdz/snow-cli/internal/reports"
 )
 
 func TestVersionFlag(t *testing.T) {
@@ -33,5 +35,24 @@ func TestResolveForecastWindowHorizon(t *testing.T) {
 	}
 	if _, _, _, err := resolveForecastWindow("", "", 17, now); err == nil {
 		t.Fatalf("expected error for --days 17 (>16 cap)")
+	}
+}
+
+func TestMeasuredLabel(t *testing.T) {
+	depth := 40
+	cases := []struct {
+		name string
+		rep  reports.Report
+		want string
+	}{
+		{"opening report", reports.Report{State: reports.StateOpen}, "yes"},
+		{"closed report", reports.Report{State: reports.StateClosed, DepthBaseCM: &depth}, "yes"},
+		{"depth only", reports.Report{State: reports.StateNoReport, DepthBaseCM: &depth}, "partial"},
+		{"nothing measured", reports.Report{State: reports.StateNoReport}, "no"},
+	}
+	for _, tc := range cases {
+		if got := measuredLabel(tc.rep); got != tc.want {
+			t.Fatalf("%s: got %q, want %q", tc.name, got, tc.want)
+		}
 	}
 }

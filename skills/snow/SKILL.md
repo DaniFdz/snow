@@ -90,7 +90,7 @@ snow compare --json --from Barcelona --start 2026-12-05 --end 2026-12-08 --sort 
 snow compare --json --from 43.3183,-1.9812 --sort price formigal candanchu baqueira
 ```
 
-Combines official status, ensemble forecast, lift-pass price, and OSRM free-flow driving distance and duration. `--sort` accepts `snow` (default), `drive`, `open`, or `price`.
+Combines official status, ensemble forecast, lift-pass price, and OSRM free-flow driving distance and duration. `--sort` accepts `snow` (default), `drive`, `open`, or `price`. The `LIVE` column is `yes` (official report with opening status), `partial` (live numbers such as depth but no opening status), or `no` (no official live feed); only `LIVE=yes` rows are like-for-like on official state, depth and open km.
 
 ### 6. Print this skill
 
@@ -114,7 +114,7 @@ Prints the canonical skill Markdown even without a checkout. `--json` changes on
 1. **Respect all four official report states.**
    - `open`: station is operating; quote `reported_depth_base_cm`, `reported_depth_top_cm`, `open_km`, and `open_lifts` when non-null.
    - `closed`: station explicitly reports closed (it may still report measured snow depth, such as 10-20 cm pre-season).
-   - `no_report`: either no plain-HTTP feed exists (`adapter: "none"`) or the resort published an empty pre-season/off-season report. Never present this as `0 cm` or closed.
+   - `no_report`: either no plain-HTTP feed exists (`adapter: "none"`), the resort published an empty pre-season/off-season report, or its bulletin carries snow depths without opening data (such a report can still include `reported_depth_base_cm`, `reported_depth_top_cm` and `last_snow_date`; check `note`). Never present this as `0 cm` or closed.
    - `error`: the HTTP fetch failed (see `note`); tell the user the live check failed instead of treating it as closed or snowless.
    - Any omitted (`null`) numeric field means "not reported", never `0`.
 
