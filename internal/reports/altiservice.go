@@ -98,7 +98,7 @@ func altiserviceSeason(html string) (start, end time.Time, ok bool) {
 	}
 	station := strings.TrimSpace(links[1][1])
 	for _, e := range reAltiSeasonEntry.FindAllStringSubmatch(html, -1) {
-		if strings.TrimSpace(e[1]) != station {
+		if !strings.EqualFold(strings.TrimSpace(e[1]), station) {
 			continue
 		}
 		s, okStart := parseFrenchDate(e[2])

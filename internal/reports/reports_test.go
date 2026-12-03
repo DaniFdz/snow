@@ -1,6 +1,7 @@
 package reports
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -374,6 +375,9 @@ func TestParseAltiserviceSeasonAndState(t *testing.T) {
 	rep = parseAltiservice(seasonPage, time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC))
 	if rep.State != StateOpen || rep.Note != "" {
 		t.Fatalf("in-season report must stay open, got %+v", rep)
+	}
+	if rep := parseAltiservice(strings.Replace(seasonPage, "Font-Romeu Pyrénées 2000</a>", "saint-lary</a>", 1), now); rep.Note != "published season starts 09/12/2026" {
+		t.Fatalf("breadcrumb case must not hide the season, got %+v", rep)
 	}
 
 	if rep := parseAltiservice(`<html></html>`, now); rep.State != StateNoReport || rep.OpenLifts != nil {
