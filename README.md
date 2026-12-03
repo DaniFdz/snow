@@ -25,6 +25,18 @@ Or build locally:
 go build -o snow ./cmd/snow
 ```
 
+## Update
+
+```sh
+snow update            # install the latest release over this binary
+snow update --check    # only report: up to date, or which release is newer
+snow update --force    # reinstall the current release (or replace a local build)
+```
+
+`update` reads the latest GitHub release, downloads `snow_<version>_<os>_<arch>.tar.gz`, verifies its SHA-256 against that release's `checksums.txt`, and replaces the running binary atomically. A checksum mismatch installs nothing.
+
+It refuses to touch a binary that was not built from a release (`go build` and `go install` leave the version at `dev`) unless you pass `--force`, because that build is yours and overwriting it loses it; `--check` still reports the latest release in that case. The new binary is written next to the old one, so an install under `/usr/local/bin` needs the permissions to match.
+
 ## Agent skill
 
 The canonical agent skill is `skills/snow/SKILL.md`. It is embedded in the binary and printed by `snow skill`, so the Markdown works offline and in any directory.
@@ -58,6 +70,9 @@ npx skills add DaniFdz/snow-cli --skill snow
 
 # Print the embedded agent skill
 ./snow skill
+
+# Update the binary from the latest release
+./snow update --check
 ```
 
 ## Flags

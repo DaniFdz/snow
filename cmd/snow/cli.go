@@ -15,6 +15,7 @@ import (
 type options struct {
 	country, region, elevation, resorts string
 	noCache, asJSON, noRecent           bool
+	updateCheck, updateForce            bool
 	days                                int
 	from, to, start, end                string
 	window, years, sortBy               string
@@ -35,6 +36,10 @@ func commandSet(opts *options) map[string]command {
 		commands[name] = command{flags: fs, usage: usage, example: example, run: run}
 		if name == "skill" {
 			fs.BoolVar(&opts.asJSON, "json", false, "Output JSON for errors only (default: text errors)")
+			return fs
+		}
+		if name == "update" {
+			fs.BoolVar(&opts.asJSON, "json", false, "Output JSON (default: text)")
 			return fs
 		}
 		fs.StringVar(&opts.country, "country", "", "Filter by country codes (e.g. ES,AD; default: all countries)")
@@ -64,6 +69,9 @@ func commandSet(opts *options) map[string]command {
 	compare.StringVar(&opts.end, "end", "", "Forecast end date (YYYY-MM-DD; use with --start; default: set by --days)")
 	compare.StringVar(&opts.sortBy, "sort", "snow", "Sort order: snow, drive, open, price")
 	add("skill", "[flags]", "skill", runSkill)
+	update := add("update", "[flags]", "update --check", runUpdate)
+	update.BoolVar(&opts.updateCheck, "check", false, "Only report whether a newer release exists")
+	update.BoolVar(&opts.updateForce, "force", false, "Reinstall even when this version is current or was built from source")
 	return commands
 }
 

@@ -10,6 +10,7 @@ Standard Go CLI layout (`cmd/snow` + `internal/...`) with zero external dependen
 | --- | --- |
 | `cmd/snow/cli.go` | Subcommand dispatch, flag parsing, help and command-level errors |
 | `cmd/snow/main.go` | CLI entry point, resort queries, and table and JSON results |
+| `cmd/snow/update.go` | Self-update from GitHub releases: version compare, asset select, sha256 verify, atomic replace |
 | `cmd/snow/*_test.go` | CLI behavior and forecast window tests |
 | `internal/httpcache/client.go` | Shared HTTP client with Chrome User-Agent, per-host pacing, error reason extraction, and atomic SHA-256 disk cache |
 | `internal/resorts/resorts.go` | `Resort` catalog loader, filtering, elevation resolution, origin geocoding (`builtinPlaces` + Open-Meteo geocoding) |

@@ -100,6 +100,15 @@ snow skill
 
 Prints the canonical skill Markdown even without a checkout. `--json` changes only how `snow skill` prints errors.
 
+### 7. Update the binary
+
+```sh
+snow update --check
+snow update
+```
+
+`--check` prints whether a newer release exists and changes nothing. `update` downloads the latest release archive for this OS and architecture, verifies its SHA-256 against the release `checksums.txt`, and replaces this binary. It refuses to run on a build with no release version (`dev` from `go build` or `go install`) unless `--force` is given, and it never installs anything whose checksum does not match. Both modes accept `--json`.
+
 ### Common flags
 
 - `--country ES,AD,FR,IT`: comma-separated ISO country filter.
